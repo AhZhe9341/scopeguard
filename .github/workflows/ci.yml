@@ -1,0 +1,178 @@
+name: ScopeGuard V1 CI
+
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.12"
+  NODE_VERSION: "22"
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  backend-static-and-dag:
+    name: Backend Lint, Typecheck & DAG Guard
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
+          cache-dependency-glob: "backend/uv.lock"
+
+      - name: Install Python dependencies
+        run: uv sync --extra dev --frozen
+
+      - name: Run Ruff linter
+        run: uv run ruff check app tests
+
+      - name: Run Ruff formatter check
+        run: uv run ruff format --check app tests
+
+      - name: Run mypy strict type check
+        run: uv run mypy app
+
+      - name: Enforce unidirectional module DAG (import-linter)
+        run: uv run lint-imports
+
+  backend-integration-tests:
+    name: Backend Tests & Coverage Gate
+    runs-on: ubuntu-latest
+    needs: backend-static-and-dag
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: scopeguard_test
+          POSTGRES_PASSWORD: scopeguard_test_password
+          POSTGRES_DB: scopeguard_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      APP_ENV: test
+      DATABASE_URL: postgresql+asyncpg://scopeguard_test:scopeguard_test_password@localhost:5432/scopeguard_test
+      LLM_BASE_URL: https://api.openai.com/v1
+      LLM_API_KEY: test-dummy-key
+      LLM_MODEL_NAME: gpt-4o-mini
+      LLM_ALLOWED_ZDR_HOSTS: api.openai.com
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
+          cache-dependency-glob: "backend/uv.lock"
+
+      - name: Install Python dependencies
+        run: uv sync --extra dev --frozen
+
+      - name: Run Alembic migrations
+        run: uv run alembic upgrade head
+
+      - name: Run pytest with branch & line coverage gate
+        run: |
+          uv run pytest tests -v \
+            --cov=app \
+            --cov-branch \
+            --cov-report=term-missing \
+            --cov-report=xml:coverage.xml \
+            --cov-fail-under=85
+
+      - name: Verify critical guardrails, pricing & routing thresholds (>=95%)
+        run: |
+          uv run python - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          tree = ET.parse(Path("coverage.xml"))
+          critical_files = {
+              "app/modules/scope_analysis/guardrails.py",
+              "app/modules/quoting_workbench/pricing_engine.py",
+              "app/modules/approval_workflow/routing.py",
+          }
+
+          checked = 0
+          for cls in tree.findall(".//class"):
+              filename = cls.attrib.get("filename", "").replace("\\", "/")
+              if filename in critical_files:
+                  checked += 1
+                  line_rate = float(cls.attrib.get("line-rate", "0")) * 100
+                  branch_rate_raw = cls.attrib.get("branch-rate")
+                  effective_rate = (
+                      min(line_rate, float(branch_rate_raw) * 100)
+                      if branch_rate_raw is not None
+                      else line_rate
+                  )
+                  print(f"{filename}: line={line_rate:.1f}%, branch={branch_rate_raw}, effective={effective_rate:.1f}%")
+                  if effective_rate < 95.0:
+                      raise SystemExit(f"Coverage below 95% threshold for {filename}: {effective_rate:.1f}%")
+
+          print(f"Verified {checked} critical files.")
+          PY
+
+  frontend-quality-gate:
+    name: Frontend Lint, Typecheck, Tests & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run ESLint
+        run: pnpm lint
+
+      - name: Run TypeScript strict typecheck
+        run: pnpm typecheck
+
+      - name: Run frontend unit/component tests
+        run: pnpm test -- --run
+
+      - name: Build production bundle offline
+        run: pnpm build

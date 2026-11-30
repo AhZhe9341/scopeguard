@@ -1,0 +1,146 @@
+import uuid
+
+from fastapi import APIRouter, Depends, Header, Query, Response
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.audit import record_audit_log
+from app.core.database import get_db_session
+from app.core.idempotency import execute_idempotent
+from app.modules.document_ingestion.models import IngestionDocument
+from app.modules.document_ingestion.service import (
+    InMemoryObjectStore,
+    ObjectStore,
+    list_documents_by_opportunity,
+    validate_and_stage_upload,
+)
+from app.modules.identity_auth.models import User
+from app.modules.identity_auth.router import get_current_user, require_csrf, require_roles
+
+router = APIRouter(prefix="/api/documents", tags=["document-ingestion"])
+
+_DEFAULT_STORE: ObjectStore = InMemoryObjectStore()
+
+
+def get_object_store() -> ObjectStore:
+    return _DEFAULT_STORE
+
+
+class CreateDocumentRequest(BaseModel):
+    opportunity_code: str = Field(min_length=2, max_length=64)
+    title: str = Field(min_length=1, max_length=200)
+    filename: str = Field(min_length=1, max_length=255)
+    mime_type: str = Field(min_length=3, max_length=128)
+    content_text: str = Field(min_length=1)
+
+
+class DocumentResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    opportunity_code: str
+    title: str
+    filename: str
+    mime_type: str
+    byte_size: int
+    sha256_hex: str
+    storage_key: str
+    status: str
+
+
+class DocumentListResponse(BaseModel):
+    items: list[DocumentResponse]
+
+
+@router.get("", response_model=DocumentListResponse)
+async def get_documents(
+    opportunity_code: str = Query(min_length=1),
+    session: AsyncSession = Depends(get_db_session),
+    _current_user: User = Depends(get_current_user),
+) -> DocumentListResponse:
+    docs = await list_documents_by_opportunity(session, opportunity_code=opportunity_code)
+    return DocumentListResponse(items=[DocumentResponse.model_validate(d) for d in docs])
+
+
+@router.post(
+    "",
+    response_model=DocumentResponse,
+    status_code=201,
+    dependencies=[Depends(require_csrf)],
+)
+async def create_document(
+    payload: CreateDocumentRequest,
+    response: Response,
+    idempotency_key: str = Header(alias="Idempotency-Key"),
+    session: AsyncSession = Depends(get_db_session),
+    store: ObjectStore = Depends(get_object_store),
+    user: User = Depends(require_roles("PRESALES", "SALES_LEAD", "DELIVERY_LEAD", "ADMIN")),
+) -> DocumentResponse:
+    normalized_opp = payload.opportunity_code.strip().upper()
+    raw_bytes = payload.content_text.encode("utf-8")
+    request_dict: dict[str, object] = {
+        "opportunity_code": normalized_opp,
+        "title": payload.title.strip(),
+        "filename": payload.filename.strip(),
+        "mime_type": payload.mime_type.strip().lower(),
+        "content_text": payload.content_text,
+    }
+
+    async def _run_upload() -> tuple[int, dict[str, object]]:
+        staged = await validate_and_stage_upload(
+            store=store,
+            filename=payload.filename,
+            mime_type=payload.mime_type,
+            content=raw_bytes,
+        )
+        doc = IngestionDocument(
+            opportunity_code=normalized_opp,
+            title=payload.title.strip(),
+            filename=staged.filename,
+            mime_type=staged.mime_type,
+            byte_size=staged.byte_size,
+            sha256_hex=staged.sha256_hex,
+            storage_key=staged.storage_key,
+            status="READY",
+            extracted_text=payload.content_text,
+            uploaded_by_user_id=user.id,
+        )
+        session.add(doc)
+        await session.flush()
+
+        await record_audit_log(
+            session,
+            module="document_ingestion",
+            entity_type="ingestion_document",
+            entity_id=str(doc.id),
+            action="DOCUMENT_UPLOADED",
+            actor_user_id=user.id,
+            after_state={
+                "opportunity_code": doc.opportunity_code,
+                "sha256_hex": doc.sha256_hex,
+            },
+        )
+
+        body: dict[str, object] = {
+            "id": str(doc.id),
+            "opportunity_code": doc.opportunity_code,
+            "title": doc.title,
+            "filename": doc.filename,
+            "mime_type": doc.mime_type,
+            "byte_size": doc.byte_size,
+            "sha256_hex": doc.sha256_hex,
+            "storage_key": doc.storage_key,
+            "status": doc.status,
+        }
+        return 201, body
+
+    status_code, body = await execute_idempotent(
+        session,
+        actor_user_id=user.id,
+        scope="documents.create",
+        idempotency_key=idempotency_key,
+        request_payload=request_dict,
+        operation=_run_upload,
+    )
+    response.status_code = status_code
+    return DocumentResponse.model_validate(body)
