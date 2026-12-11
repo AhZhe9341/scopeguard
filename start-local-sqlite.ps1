@@ -22,7 +22,7 @@ $env:APP_ENV = "development"
 $env:DATABASE_URL = "sqlite+aiosqlite:///./.local_dev.db"
 $env:OBJECT_STORE_BACKEND = "memory"
 $env:SEED_ADMIN_EMAIL = "admin@scopeguard.local"
-$env:SEED_ADMIN_PASSWORD = "LocalDevAdminPassword123!"
+$env:SEED_ADMIN_PASSWORD = "scopeguard2026"
 $env:NEXT_PUBLIC_API_BASE_URL = "http://127.0.0.1:8000"
 
 Push-Location $BackendDir
