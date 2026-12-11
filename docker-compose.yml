@@ -1,4 +1,4 @@
-services:
+﻿services:
   caddy:
     image: caddy:2.8-alpine
     restart: unless-stopped
