@@ -28,3 +28,4 @@ data/
 
 # Local SQLite runtime database
 backend/.local_dev.db
+.env.local
