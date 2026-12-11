@@ -10,6 +10,7 @@ interface WorkbenchHeaderProps {
   busy: boolean;
   onOpportunityCodeChange: (value: string) => void;
   onLoadContext: (event: FormEvent<HTMLFormElement>) => void;
+  onLogout: () => void;
 }
 
 export function WorkbenchHeader({
@@ -21,6 +22,7 @@ export function WorkbenchHeader({
   busy,
   onOpportunityCodeChange,
   onLoadContext,
+  onLogout,
 }: WorkbenchHeaderProps) {
   return (
     <section aria-label="Opportunity context and session summary" className="sg-context-bar">
@@ -54,6 +56,14 @@ export function WorkbenchHeader({
           </div>
           <button type="submit" disabled={busy} className="sg-btn sg-btn-secondary">
             {busy ? "Loading..." : "Load Opportunity Context"}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onLogout}
+            className="sg-btn sg-btn-secondary"
+          >
+            Sign Out
           </button>
         </form>
       </div>

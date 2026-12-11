@@ -18,6 +18,7 @@ import {
   ScopeAssessment,
   UserProfile,
 } from "@/lib/governance-api";
+import { clearCsrfToken, loadCsrfToken, saveCsrfToken } from "@/lib/csrf-storage";
 import {
   buildDocumentDraftPayload,
   canApproveQuote,
@@ -88,10 +89,15 @@ export default function GovernanceWorkbenchPage() {
       .then(async (profile) => {
         if (!active) return;
         setUser(profile);
+        setCsrfToken(loadCsrfToken());
         await refreshOpportunityContext(INITIAL_OPPORTUNITY_CODE);
       })
       .catch(() => {
-        if (active) setUser(null);
+        if (active) {
+          setUser(null);
+          setCsrfToken("");
+          clearCsrfToken();
+        }
       })
       .finally(() => {
         if (active) setInitializingSession(false);
@@ -120,9 +126,25 @@ export default function GovernanceWorkbenchPage() {
       const res = await api.login(email, password);
       setUser(res.user);
       setCsrfToken(res.csrf_token);
+      saveCsrfToken(res.csrf_token);
       setPassword("");
       await refreshOpportunityContext(opportunityCode);
       setStatusMessage(`Signed in as ${res.user.email}`);
+    });
+  }
+
+  async function handleLogout() {
+    await runAction("Logout failed", async () => {
+      await api.logout(csrfToken);
+      clearCsrfToken();
+      setCsrfToken("");
+      setUser(null);
+      setCapabilities([]);
+      setDocuments([]);
+      setLatestAssessment(null);
+      setQuoteDraft(null);
+      setApprovals([]);
+      setStatusMessage("Signed out");
     });
   }
 
@@ -260,6 +282,7 @@ export default function GovernanceWorkbenchPage() {
             busy={busy}
             onOpportunityCodeChange={setOpportunityCode}
             onLoadContext={handleLoadContext}
+            onLogout={handleLogout}
           />
 
           <div className="sg-workspace">
