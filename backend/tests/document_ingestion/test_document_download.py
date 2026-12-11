@@ -7,7 +7,7 @@ from app.core.database import Base, get_db_session
 from app.main import create_app
 from app.modules.document_ingestion.models import IngestionDocument
 from app.modules.document_ingestion.router import get_object_store
-from app.modules.document_ingestion.service import InMemoryObjectStore
+from app.modules.document_ingestion.storage import InMemoryObjectStore
 from app.modules.identity_auth.models import User
 from app.modules.identity_auth.security import hash_password_async
 

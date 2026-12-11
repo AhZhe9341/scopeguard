@@ -16,9 +16,9 @@ from app.core.mailer import EmailPayload
 from app.core.models import EmailOutbox
 from app.modules.approval_workflow.service import decide_approval_request
 from app.modules.document_ingestion.service import (
-    InMemoryObjectStore,
     validate_and_stage_upload,
 )
+from app.modules.document_ingestion.storage import InMemoryObjectStore
 from app.modules.quoting_workbench.service import calculate_quote_summary
 from app.worker import process_outbox_batch
 

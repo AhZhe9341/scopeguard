@@ -9,11 +9,11 @@ from app.core.database import Base
 from app.core.errors import AppError
 from app.modules.document_ingestion.models import IngestionDocument
 from app.modules.document_ingestion.service import (
-    InMemoryObjectStore,
     get_document_for_user,
     list_documents_by_opportunity,
     validate_and_stage_upload,
 )
+from app.modules.document_ingestion.storage import InMemoryObjectStore
 
 
 async def _make_session_factory() -> async_sessionmaker[AsyncSession]:

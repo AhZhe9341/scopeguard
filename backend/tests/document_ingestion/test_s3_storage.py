@@ -3,8 +3,11 @@ import pytest
 
 from app.core.config import Settings
 from app.core.errors import AppError
-from app.modules.document_ingestion.service import InMemoryObjectStore
-from app.modules.document_ingestion.storage import S3ObjectStore, build_object_store
+from app.modules.document_ingestion.storage import (
+    InMemoryObjectStore,
+    S3ObjectStore,
+    build_object_store,
+)
 
 
 async def test_s3_object_store_put_get_and_sigv4_headers() -> None:
