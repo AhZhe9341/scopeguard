@@ -72,3 +72,47 @@ async def test_console_memory_email_sender_records_messages() -> None:
     await sender.send(payload)
     assert len(sender.sent_messages) == 1
     assert sender.sent_messages[0].to_email == "presales@example.com"
+
+
+def test_cors_rejects_wildcard_origin() -> None:
+    with pytest.raises(ValueError, match="wildcard"):
+        Settings(
+            database_url="sqlite+aiosqlite:///./test.db",
+            cors_allowed_origins="*",
+        )
+
+
+async def test_cors_preflight_enforces_origin_and_header_allowlists() -> None:
+    app = create_app()
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        allowed = await client.options(
+            "/api/auth/login",
+            headers={
+                "Origin": "http://127.0.0.1:3000",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "Content-Type, X-CSRF-Token, Idempotency-Key",
+            },
+        )
+        assert allowed.status_code == 200
+        assert allowed.headers.get("access-control-allow-origin") == "http://127.0.0.1:3000"
+        assert allowed.headers.get("access-control-allow-credentials") == "true"
+
+        disallowed_header = await client.options(
+            "/api/auth/login",
+            headers={
+                "Origin": "http://127.0.0.1:3000",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "X-Disallowed-Header",
+            },
+        )
+        assert disallowed_header.status_code == 400
+
+        disallowed_origin = await client.options(
+            "/api/auth/login",
+            headers={
+                "Origin": "https://evil.example.com",
+                "Access-Control-Request-Method": "POST",
+            },
+        )
+        assert disallowed_origin.headers.get("access-control-allow-origin") is None

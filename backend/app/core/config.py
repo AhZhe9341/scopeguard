@@ -58,6 +58,26 @@ class Settings(BaseSettings):
         return value.rstrip("/")
 
 
+    @field_validator("cors_allowed_origins")
+    @classmethod
+    def validate_cors_allowed_origins(cls, value: str) -> str:
+        origins: list[str] = []
+        for raw_origin in value.split(","):
+            origin = raw_origin.strip()
+            if not origin:
+                continue
+            if "*" in origin:
+                raise ValueError(
+                    "CORS_ALLOWED_ORIGINS cannot contain wildcard '*' when credentials are enabled."
+                )
+            parsed = urlparse(origin)
+            if parsed.scheme not in {"https", "http"} or not parsed.hostname:
+                raise ValueError(
+                    f"CORS_ALLOWED_ORIGINS entry '{origin}' must be a valid HTTP(S) origin."
+                )
+            origins.append(origin.rstrip("/"))
+        return ",".join(origins)
+
     def cors_origin_list(self) -> list[str]:
         return [
             origin.strip().rstrip("/")
