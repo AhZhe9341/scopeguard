@@ -64,7 +64,7 @@ export function CapabilityCatalogPanel({
               </div>
               <div className="sg-item-meta">{cap.name}</div>
               <div className="sg-item-meta sg-tabular">
-                {cap.base_effort_days}d ? {formatCurrencyAmount(cap.unit_daily_rate, "USD")}/d
+                {cap.base_effort_days}d {"\u00b7"} {formatCurrencyAmount(cap.unit_daily_rate, "USD")}/d
               </div>
             </li>
           ))}
