@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "ScopeGuard — B2B Pre-Sales Governance",
+  title: "ScopeGuard \u2014 B2B Pre-Sales Governance",
   description: "Pre-sales scope analysis, quoting guardrails, and approval workflows.",
 };
 

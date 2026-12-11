@@ -1,6 +1,13 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { ApprovalQueuePanel } from "@/components/ApprovalQueuePanel/ApprovalQueuePanel";
+import { CapabilityCatalogPanel } from "@/components/CapabilityCatalogPanel/CapabilityCatalogPanel";
+import { DocumentIngestionSection } from "@/components/DocumentIngestionSection/DocumentIngestionSection";
+import { QuoteGuardrailSection } from "@/components/QuoteGuardrailSection/QuoteGuardrailSection";
+import { ScopeEvaluationSection } from "@/components/ScopeEvaluationSection/ScopeEvaluationSection";
+import { SignInPanel } from "@/components/SignInPanel/SignInPanel";
+import { WorkbenchHeader } from "@/components/WorkbenchHeader/WorkbenchHeader";
 import {
   ApprovalDecision,
   ApprovalItem,
@@ -15,11 +22,10 @@ import {
   buildDocumentDraftPayload,
   canApproveQuote,
   filterCapabilitiesByCategory,
-  formatCurrencyAmount,
-  summarizeScopeRisk,
 } from "@/lib/governance-workflow";
 
 const DEFAULT_API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
+const INITIAL_OPPORTUNITY_CODE = "OPP-2026-01";
 
 export default function GovernanceWorkbenchPage() {
   const api = useMemo(() => createGovernanceApiClient(DEFAULT_API_BASE), []);
@@ -28,8 +34,9 @@ export default function GovernanceWorkbenchPage() {
   const [password, setPassword] = useState("");
   const [user, setUser] = useState<UserProfile | null>(null);
   const [csrfToken, setCsrfToken] = useState("");
+  const [initializingSession, setInitializingSession] = useState(true);
 
-  const [opportunityCode, setOpportunityCode] = useState("OPP-2026-01");
+  const [opportunityCode, setOpportunityCode] = useState(INITIAL_OPPORTUNITY_CODE);
   const [categoryFilter, setCategoryFilter] = useState("");
   const [docTitle, setDocTitle] = useState("Customer RFP Requirement Brief");
   const [docFilename, setDocFilename] = useState("rfp-brief.md");
@@ -81,15 +88,18 @@ export default function GovernanceWorkbenchPage() {
       .then(async (profile) => {
         if (!active) return;
         setUser(profile);
-        await refreshOpportunityContext(opportunityCode);
+        await refreshOpportunityContext(INITIAL_OPPORTUNITY_CODE);
       })
       .catch(() => {
         if (active) setUser(null);
+      })
+      .finally(() => {
+        if (active) setInitializingSession(false);
       });
     return () => {
       active = false;
     };
-  }, [api, opportunityCode, refreshOpportunityContext]);
+  }, [api, refreshOpportunityContext]);
 
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -105,6 +115,22 @@ export default function GovernanceWorkbenchPage() {
       setStatusMessage(`Signed in as ${res.user.email}`);
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : "Login failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleLoadContext(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setErrorMessage(null);
+    setStatusMessage(null);
+    try {
+      await refreshOpportunityContext(opportunityCode);
+      setQuoteDraft(null);
+      setStatusMessage(`Loaded context for ${opportunityCode}`);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Failed to load opportunity context");
     } finally {
       setBusy(false);
     }
@@ -206,203 +232,120 @@ export default function GovernanceWorkbenchPage() {
 
   const approverAllowed = canApproveQuote(user?.roles);
   const visibleCapabilities = filterCapabilitiesByCategory(capabilities, categoryFilter);
+  const pendingApprovalCount = approvals.filter((item) => item.status === "PENDING").length;
 
   return (
-    <main style={{ maxWidth: 960, margin: "2rem auto", padding: "0 1rem", fontFamily: "sans-serif" }}>
-      <h1>ScopeGuard V1 — Pre-Sales Governance Workbench</h1>
+    <main aria-busy={busy || initializingSession} className="sg-shell">
+      <header className="sg-topbar">
+        <h1 className="sg-title">ScopeGuard V1 {"\u2014"} Pre-Sales Governance Workbench</h1>
+        <p className="sg-subtitle">
+          Capability catalog, RFP document ingestion, scope risk evaluation, margin guardrails, and
+          approval routing.
+        </p>
+      </header>
 
-      {statusMessage && <p role="status">{statusMessage}</p>}
-      {errorMessage && <p role="alert">{errorMessage}</p>}
+      {(statusMessage || errorMessage) && (
+        <div className="sg-live-region">
+          {statusMessage && (
+            <p role="status" className="sg-alert sg-alert-success">
+              {statusMessage}
+            </p>
+          )}
+          {errorMessage && (
+            <p role="alert" className="sg-alert sg-alert-danger">
+              {errorMessage}
+            </p>
+          )}
+        </div>
+      )}
 
-      {!user ? (
-        <form onSubmit={handleLogin} style={{ display: "grid", gap: "0.75rem", maxWidth: 420 }}>
-          <h2>Sign In</h2>
-          <label>
-            Email
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
-          </label>
-          <label>
-            Password
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-          </label>
-          <button type="submit" disabled={busy}>
-            {busy ? "Signing in..." : "Sign In"}
-          </button>
-        </form>
+      {initializingSession ? (
+        <div
+          role="status"
+          aria-live="polite"
+          aria-label="Checking active session"
+          className="sg-skeleton-group"
+        >
+          <div className="sg-skeleton" style={{ width: "40%" }} />
+          <div className="sg-skeleton sg-skeleton-tall" />
+        </div>
+      ) : !user ? (
+        <SignInPanel
+          email={email}
+          password={password}
+          busy={busy}
+          onEmailChange={setEmail}
+          onPasswordChange={setPassword}
+          onSubmit={handleLogin}
+        />
       ) : (
-        <section style={{ display: "grid", gap: "1.5rem" }}>
-          <div>
-            <strong>{user.full_name}</strong> ({user.email}) — Roles: {user.roles.join(", ")}
-          </div>
+        <div className="sg-stack">
+          <WorkbenchHeader
+            user={user}
+            opportunityCode={opportunityCode}
+            documentCount={documents.length}
+            latestRiskLevel={latestAssessment?.risk_level ?? null}
+            pendingApprovalCount={pendingApprovalCount}
+            busy={busy}
+            onOpportunityCodeChange={setOpportunityCode}
+            onLoadContext={handleLoadContext}
+          />
 
-          <div style={{ display: "flex", gap: "0.75rem", alignItems: "center", flexWrap: "wrap" }}>
-            <label>
-              Opportunity Code
-              <input
-                type="text"
-                value={opportunityCode}
-                onChange={(e) => setOpportunityCode(e.target.value)}
+          <div className="sg-workspace">
+            <div className="sg-col">
+              <DocumentIngestionSection
+                opportunityCode={opportunityCode}
+                docTitle={docTitle}
+                docFilename={docFilename}
+                docMimeType={docMimeType}
+                docContentText={docContentText}
+                documents={documents}
+                busy={busy}
+                onDocTitleChange={setDocTitle}
+                onDocFilenameChange={setDocFilename}
+                onDocMimeTypeChange={setDocMimeType}
+                onDocContentTextChange={setDocContentText}
+                onSubmit={handleUploadDocument}
+                getDownloadUrl={(docId) => api.getDocumentDownloadUrl(docId)}
               />
-            </label>
-            <button type="button" disabled={busy} onClick={() => refreshOpportunityContext(opportunityCode)}>
-              Load Opportunity Context
-            </button>
-          </div>
 
-          <div>
-            <h2>0. Capability Catalog & RFP Documents</h2>
-            <label>
-              Category Filter
-              <input
-                type="text"
-                placeholder="e.g. SECURITY"
-                value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
+              <ScopeEvaluationSection
+                requirementsText={requirementsText}
+                latestAssessment={latestAssessment}
+                busy={busy}
+                onRequirementsChange={setRequirementsText}
+                onEvaluate={handleEvaluateScope}
               />
-            </label>
-            <ul>
-              {visibleCapabilities.map((cap) => (
-                <li key={cap.id}>
-                  <strong>{cap.code}</strong> ({cap.category}) — {cap.name} · {cap.base_effort_days}d ·{" "}
-                  {formatCurrencyAmount(cap.unit_daily_rate, "USD")}/d
-                </li>
-              ))}
-            </ul>
 
-            <form onSubmit={handleUploadDocument} style={{ display: "grid", gap: "0.5rem", maxWidth: 540 }}>
-              <h3>Upload RFP / Scope Document</h3>
-              <input
-                type="text"
-                value={docTitle}
-                onChange={(e) => setDocTitle(e.target.value)}
-                placeholder="Document title"
-                required
+              <QuoteGuardrailSection
+                discountPct={discountPct}
+                targetMarginPct={targetMarginPct}
+                latestAssessment={latestAssessment}
+                quoteDraft={quoteDraft}
+                busy={busy}
+                onDiscountChange={setDiscountPct}
+                onTargetMarginChange={setTargetMarginPct}
+                onCalculate={handleCalculateQuote}
               />
-              <input
-                type="text"
-                value={docFilename}
-                onChange={(e) => setDocFilename(e.target.value)}
-                placeholder="Filename"
-                required
-              />
-              <input
-                type="text"
-                value={docMimeType}
-                onChange={(e) => setDocMimeType(e.target.value)}
-                placeholder="MIME type"
-              />
-              <textarea
-                rows={3}
-                value={docContentText}
-                onChange={(e) => setDocContentText(e.target.value)}
-                required
-              />
-              <button type="submit" disabled={busy}>
-                Stage & Upload Document
-              </button>
-            </form>
-
-            <ul>
-              {documents.map((doc) => (
-                <li key={doc.id}>
-                  <strong>{doc.filename}</strong> ({doc.status}, {doc.byte_size} bytes) —{" "}
-                  <a href={api.getDocumentDownloadUrl(doc.id)}>Download</a>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div>
-            <h2>1. Scope Evaluation</h2>
-            <textarea
-              rows={4}
-              style={{ width: "100%" }}
-              value={requirementsText}
-              onChange={(e) => setRequirementsText(e.target.value)}
-            />
-            <button type="button" disabled={busy} onClick={handleEvaluateScope}>
-              Evaluate Scope
-            </button>
-            {latestAssessment && (
-              <p>
-                {summarizeScopeRisk({
-                  riskLevel: latestAssessment.risk_level,
-                  totalEffortDays: latestAssessment.total_effort_days,
-                  guardrailFlagCount: latestAssessment.guardrail_flags.length,
-                })}{" "}
-                · Base Cost: {formatCurrencyAmount(latestAssessment.estimated_base_cost, "USD")}
-              </p>
-            )}
-          </div>
-
-          <div>
-            <h2>2. Quote & Margin Guardrail</h2>
-            <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
-              <label>
-                Discount %
-                <input value={discountPct} onChange={(e) => setDiscountPct(e.target.value)} />
-              </label>
-              <label>
-                Target Margin %
-                <input value={targetMarginPct} onChange={(e) => setTargetMarginPct(e.target.value)} />
-              </label>
-              <button type="button" disabled={busy} onClick={handleCalculateQuote}>
-                Calculate Quote
-              </button>
             </div>
-            {quoteDraft && (
-              <p>
-                Status: {quoteDraft.status} · Quoted Total:{" "}
-                {formatCurrencyAmount(quoteDraft.quoted_total, quoteDraft.currency)} · Margin:{" "}
-                {quoteDraft.margin_pct}% · Approval Required:{" "}
-                {quoteDraft.requires_approval ? "Yes" : "No"}
-              </p>
-            )}
-          </div>
 
-          <div>
-            <h2>3. Approval Queue</h2>
-            {approvals.length === 0 ? (
-              <p>No approval requests for this opportunity.</p>
-            ) : (
-              <ul>
-                {approvals.map((item) => (
-                  <li key={item.id}>
-                    <strong>{item.status}</strong> — {item.reason}
-                    {item.status === "PENDING" && approverAllowed && (
-                      <span style={{ marginLeft: "0.5rem" }}>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => handleApprovalDecision(item.id, "APPROVED")}
-                        >
-                          Approve
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => handleApprovalDecision(item.id, "REJECTED")}
-                        >
-                          Reject
-                        </button>
-                      </span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
+            <div className="sg-col">
+              <ApprovalQueuePanel
+                approvals={approvals}
+                approverAllowed={approverAllowed}
+                busy={busy}
+                onDecide={handleApprovalDecision}
+              />
+
+              <CapabilityCatalogPanel
+                capabilities={visibleCapabilities}
+                totalCount={capabilities.length}
+                categoryFilter={categoryFilter}
+                onCategoryFilterChange={setCategoryFilter}
+              />
+            </div>
           </div>
-        </section>
+        </div>
       )}
     </main>
   );
