@@ -1,6 +1,6 @@
-﻿# ScopeGuard V1
+# ScopeGuard V1
 
-B2B pre-sales governance platform built with **FastAPI**, **SQLAlchemy 2.0 (async)**, **Alembic**, **Pydantic v2**, **PostgreSQL**, and **S3/MinIO-compatible object storage**.
+B2B pre-sales governance platform built with **FastAPI**, **SQLAlchemy 2.0 (async)**, **Alembic**, **Pydantic v2**, **PostgreSQL**, and **S3/MinIO-compatible object storage**, paired with a **Next.js + TypeScript + Vitest** governance workbench.
 
 ## Architecture & Module DAG
 
@@ -20,7 +20,13 @@ Shared primitives under `backend/app/core/`:
 - **Reliability & Audit**: `Idempotency-Key` replay/conflict handling, immutable audit logs, and an outbox worker (`python -m app.worker`).
 - **Object Storage**: Async AWS SigV4 `S3ObjectStore` (MinIO / AWS S3 compatible) with in-memory fallback (`OBJECT_STORE_BACKEND=memory|s3`).
 
-## Local Development (Backend)
+Frontend governance workbench under `frontend/`:
+- **Typed API Client (`src/lib/governance-api.ts`)**: Covers authentication, capability catalog, RFP document upload/list/download, scope evaluation, quote guardrail calculation, and approval queue decisions.
+- **Workflow Helpers & UI (`src/lib/governance-workflow.ts`, `src/app/page.tsx`)**: Role-based approval guard, scope risk summary, currency formatting, capability category filtering, and document payload normalization.
+
+## Local Development
+
+### Backend
 
 ```bash
 cd backend
@@ -28,7 +34,7 @@ cp .env.example .env
 uv sync --extra dev --frozen
 ```
 
-### 1. Database Migrations & Baseline Seed
+#### 1. Database Migrations & Baseline Seed
 
 ```bash
 # Run PostgreSQL migrations
@@ -43,7 +49,7 @@ SEED_ADMIN_PASSWORD="ChangeMeStrongPass#2026" \
 uv run python -m app.seed
 ```
 
-### 2. Run API Server & Outbox Worker
+#### 2. Run API Server & Outbox Worker
 
 ```bash
 # FastAPI server (Swagger UI at http://localhost:8000/docs)
@@ -53,7 +59,18 @@ uv run uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000 --reload
 uv run python -m app.worker
 ```
 
-### 3. Docker Compose (Full Stack)
+### Frontend
+
+```bash
+cd frontend
+pnpm install --frozen-lockfile
+pnpm test -- --run
+pnpm typecheck
+pnpm lint
+pnpm build
+```
+
+### Docker Compose (Full Stack)
 
 ```bash
 docker compose up --build -d
