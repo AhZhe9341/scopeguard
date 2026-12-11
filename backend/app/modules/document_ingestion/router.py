@@ -7,10 +7,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.audit import record_audit_log
 from app.core.config import Settings, get_settings
 from app.core.database import get_db_session
+from app.core.errors import AppError
 from app.core.idempotency import execute_idempotent
 from app.modules.document_ingestion.models import IngestionDocument
 from app.modules.document_ingestion.service import (
     ObjectStore,
+    get_document_for_user,
     list_documents_by_opportunity,
     validate_and_stage_upload,
 )
@@ -59,6 +61,40 @@ async def get_documents(
 ) -> DocumentListResponse:
     docs = await list_documents_by_opportunity(session, opportunity_code=opportunity_code)
     return DocumentListResponse(items=[DocumentResponse.model_validate(d) for d in docs])
+
+
+@router.get("/{document_id}/download")
+async def download_document(
+    document_id: uuid.UUID,
+    session: AsyncSession = Depends(get_db_session),
+    store: ObjectStore = Depends(get_object_store),
+    _current_user: User = Depends(get_current_user),
+) -> Response:
+    doc = await get_document_for_user(session, document_id=document_id)
+    if doc is None:
+        raise AppError(
+            code="DOCUMENT_NOT_FOUND",
+            message="Document not found.",
+            status_code=404,
+        )
+
+    try:
+        content = await store.get(doc.storage_key)
+    except KeyError as exc:
+        raise AppError(
+            code="DOCUMENT_BLOB_NOT_FOUND",
+            message="Document content is unavailable in object storage.",
+            status_code=404,
+        ) from exc
+
+    return Response(
+        content=content,
+        media_type=doc.mime_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{doc.filename}"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @router.post(
