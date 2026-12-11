@@ -1,10 +1,10 @@
-name: ScopeGuard V1 CI
+﻿name: ScopeGuard V1 CI
 
 on:
   pull_request:
-    branches: [main, develop]
+    branches: [main, master, develop]
   push:
-    branches: [main]
+    branches: [main, master]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -41,10 +41,10 @@ jobs:
         run: uv sync --extra dev --frozen
 
       - name: Run Ruff linter
-        run: uv run ruff check app tests
+        run: uv run ruff check app alembic tests
 
       - name: Run Ruff formatter check
-        run: uv run ruff format --check app tests
+        run: uv run ruff format --check app alembic tests
 
       - name: Run mypy strict type check
         run: uv run mypy app
@@ -110,36 +110,42 @@ jobs:
             --cov-report=xml:coverage.xml \
             --cov-fail-under=85
 
-      - name: Verify critical guardrails, pricing & routing thresholds (>=95%)
+      - name: Verify critical scope, pricing & approval engines (>=95%)
         run: |
           uv run python - <<'PY'
           import xml.etree.ElementTree as ET
           from pathlib import Path
 
           tree = ET.parse(Path("coverage.xml"))
-          critical_files = {
-              "app/modules/scope_analysis/guardrails.py",
-              "app/modules/quoting_workbench/pricing_engine.py",
-              "app/modules/approval_workflow/routing.py",
+          critical_suffixes = {
+              "modules/scope_analysis/service.py",
+              "modules/quoting_workbench/service.py",
+              "modules/approval_workflow/service.py",
           }
 
-          checked = 0
+          matched: set[str] = set()
           for cls in tree.findall(".//class"):
               filename = cls.attrib.get("filename", "").replace("\\", "/")
-              if filename in critical_files:
-                  checked += 1
-                  line_rate = float(cls.attrib.get("line-rate", "0")) * 100
-                  branch_rate_raw = cls.attrib.get("branch-rate")
-                  effective_rate = (
-                      min(line_rate, float(branch_rate_raw) * 100)
-                      if branch_rate_raw is not None
-                      else line_rate
-                  )
-                  print(f"{filename}: line={line_rate:.1f}%, branch={branch_rate_raw}, effective={effective_rate:.1f}%")
-                  if effective_rate < 95.0:
-                      raise SystemExit(f"Coverage below 95% threshold for {filename}: {effective_rate:.1f}%")
+              for suffix in critical_suffixes:
+                  if filename == suffix or filename.endswith(f"/{suffix}"):
+                      matched.add(suffix)
+                      line_rate = float(cls.attrib.get("line-rate", "0")) * 100
+                      branch_rate_raw = cls.attrib.get("branch-rate")
+                      effective_rate = (
+                          min(line_rate, float(branch_rate_raw) * 100)
+                          if branch_rate_raw is not None
+                          else line_rate
+                      )
+                      print(f"{filename}: line={line_rate:.1f}%, branch={branch_rate_raw}, effective={effective_rate:.1f}%")
+                      if effective_rate < 95.0:
+                          raise SystemExit(
+                              f"Coverage below 95% threshold for {filename}: {effective_rate:.1f}%"
+                          )
 
-          print(f"Verified {checked} critical files.")
+          missing = critical_suffixes - matched
+          if missing:
+              raise SystemExit(f"Critical files missing from coverage report: {sorted(missing)}")
+          print(f"Verified {len(matched)} critical engine files.")
           PY
 
   frontend-quality-gate:
@@ -152,7 +158,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Check if frontend package is initialized
+        id: check_frontend
+        working-directory: .
+        run: |
+          if [ -f frontend/package.json ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "Frontend not initialized yet; skipping frontend quality gate."
+          fi
+
       - name: Set up Node.js
+        if: steps.check_frontend.outputs.exists == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -160,19 +178,25 @@ jobs:
           cache-dependency-path: frontend/pnpm-lock.yaml
 
       - name: Install pnpm
+        if: steps.check_frontend.outputs.exists == 'true'
         uses: pnpm/action-setup@v4
 
       - name: Install frontend dependencies
+        if: steps.check_frontend.outputs.exists == 'true'
         run: pnpm install --frozen-lockfile
 
       - name: Run ESLint
+        if: steps.check_frontend.outputs.exists == 'true'
         run: pnpm lint
 
       - name: Run TypeScript strict typecheck
+        if: steps.check_frontend.outputs.exists == 'true'
         run: pnpm typecheck
 
       - name: Run frontend unit/component tests
+        if: steps.check_frontend.outputs.exists == 'true'
         run: pnpm test -- --run
 
       - name: Build production bundle offline
+        if: steps.check_frontend.outputs.exists == 'true'
         run: pnpm build
