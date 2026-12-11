@@ -19,7 +19,7 @@ import {
   summarizeScopeRisk,
 } from "@/lib/governance-workflow";
 
-const DEFAULT_API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
+const DEFAULT_API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ? "";
 
 export default function GovernanceWorkbenchPage() {
   const api = useMemo(() => createGovernanceApiClient(DEFAULT_API_BASE), []);
@@ -145,7 +145,7 @@ export default function GovernanceWorkbenchPage() {
       const result = await api.evaluateScope(
         {
           opportunity_code: opportunityCode,
-          document_id: documents[0]?.id ?? latestAssessment?.document_id ?? null,
+          document_id: documents[0]?.id ? latestAssessment?.document_id ? null,
           requirements: reqs,
         },
         csrfToken,
@@ -167,7 +167,7 @@ export default function GovernanceWorkbenchPage() {
       const draft = await api.calculateQuote(
         {
           opportunity_code: opportunityCode,
-          assessment_id: latestAssessment?.id ?? null,
+          assessment_id: latestAssessment?.id ? null,
           base_cost_total: latestAssessment ? latestAssessment.estimated_base_cost : "5000.00",
           discount_pct: discountPct,
           target_margin_pct: targetMarginPct,
