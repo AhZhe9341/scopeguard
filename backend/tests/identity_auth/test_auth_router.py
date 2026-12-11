@@ -69,3 +69,65 @@ async def test_login_me_and_logout_via_http_with_csrf() -> None:
 
         me_after_logout = await client.get("/api/auth/me")
         assert me_after_logout.status_code == 401
+
+
+async def test_login_persists_across_real_get_db_session_on_sqlite_file(
+    tmp_path,
+    monkeypatch,
+) -> None:
+    import app.core.database as db_module
+    from app.core.config import get_settings
+
+    db_file = tmp_path / "session_persist.db"
+    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("DATABASE_URL", f"sqlite+aiosqlite:///{db_file.as_posix()}")
+    get_settings.cache_clear()
+    db_module._default_engine = None
+    db_module._default_session_factory = None
+
+    try:
+        engine = db_module.build_engine()
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        await engine.dispose()
+
+        factory = db_module.get_session_factory()
+        async with factory() as seed_session:
+            seed_session.add(
+                User(
+                    email="ops@example.com",
+                    full_name="Ops User",
+                    password_hash=await hash_password_async("OpsPass#2026"),
+                    roles=["ADMIN"],
+                    preferred_locale="en-US",
+                    is_active=True,
+                )
+            )
+            await seed_session.commit()
+
+        app = create_app()
+        transport = ASGITransport(app=app)
+
+        async with AsyncClient(transport=transport, base_url="http://testserver") as login_client:
+            login_resp = await login_client.post(
+                "/api/auth/login",
+                json={"email": "ops@example.com", "password": "OpsPass#2026"},
+            )
+            assert login_resp.status_code == 200
+            session_cookie = login_resp.cookies.get("sg_session")
+            assert session_cookie
+
+        async with AsyncClient(
+            transport=transport,
+            base_url="http://testserver",
+            cookies={"sg_session": session_cookie},
+        ) as follow_client:
+            me_resp = await follow_client.get("/api/auth/me")
+            assert me_resp.status_code == 200
+            assert me_resp.json()["email"] == "ops@example.com"
+    finally:
+        if db_module._default_engine is not None:
+            await db_module._default_engine.dispose()
+        db_module._default_engine = None
+        db_module._default_session_factory = None
+        get_settings.cache_clear()
