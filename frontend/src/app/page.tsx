@@ -12,7 +12,9 @@ import {
   UserProfile,
 } from "@/lib/governance-api";
 import {
+  buildDocumentDraftPayload,
   canApproveQuote,
+  filterCapabilitiesByCategory,
   formatCurrencyAmount,
   summarizeScopeRisk,
 } from "@/lib/governance-workflow";
@@ -28,6 +30,14 @@ export default function GovernanceWorkbenchPage() {
   const [csrfToken, setCsrfToken] = useState("");
 
   const [opportunityCode, setOpportunityCode] = useState("OPP-2026-01");
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [docTitle, setDocTitle] = useState("Customer RFP Requirement Brief");
+  const [docFilename, setDocFilename] = useState("rfp-brief.md");
+  const [docMimeType, setDocMimeType] = useState("text/markdown");
+  const [docContentText, setDocContentText] = useState(
+    "Enterprise SSO with OIDC\nImmutable compliance audit trail",
+  );
+
   const [requirementsText, setRequirementsText] = useState(
     "Enterprise SSO with OIDC\nImmutable compliance audit trail",
   );
@@ -100,6 +110,29 @@ export default function GovernanceWorkbenchPage() {
     }
   }
 
+  async function handleUploadDocument(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setErrorMessage(null);
+    setStatusMessage(null);
+    try {
+      const payload = buildDocumentDraftPayload({
+        opportunityCode,
+        title: docTitle,
+        filename: docFilename,
+        mimeType: docMimeType,
+        contentText: docContentText,
+      });
+      await api.createDocument(payload, csrfToken);
+      setDocuments(await api.listDocuments(opportunityCode));
+      setStatusMessage(`Uploaded document ${payload.filename}`);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Failed to upload document");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleEvaluateScope() {
     setBusy(true);
     setErrorMessage(null);
@@ -112,7 +145,7 @@ export default function GovernanceWorkbenchPage() {
       const result = await api.evaluateScope(
         {
           opportunity_code: opportunityCode,
-          document_id: latestAssessment?.document_id ?? null,
+          document_id: documents[0]?.id ?? latestAssessment?.document_id ?? null,
           requirements: reqs,
         },
         csrfToken,
@@ -172,6 +205,7 @@ export default function GovernanceWorkbenchPage() {
   }
 
   const approverAllowed = canApproveQuote(user?.roles);
+  const visibleCapabilities = filterCapabilitiesByCategory(capabilities, categoryFilter);
 
   return (
     <main style={{ maxWidth: 960, margin: "2rem auto", padding: "0 1rem", fontFamily: "sans-serif" }}>
@@ -223,8 +257,69 @@ export default function GovernanceWorkbenchPage() {
             <button type="button" disabled={busy} onClick={() => refreshOpportunityContext(opportunityCode)}>
               Load Opportunity Context
             </button>
-            <span>Capabilities: {capabilities.length}</span>
-            <span>Documents: {documents.length}</span>
+          </div>
+
+          <div>
+            <h2>0. Capability Catalog & RFP Documents</h2>
+            <label>
+              Category Filter
+              <input
+                type="text"
+                placeholder="e.g. SECURITY"
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+              />
+            </label>
+            <ul>
+              {visibleCapabilities.map((cap) => (
+                <li key={cap.id}>
+                  <strong>{cap.code}</strong> ({cap.category}) — {cap.name} · {cap.base_effort_days}d ·{" "}
+                  {formatCurrencyAmount(cap.unit_daily_rate, "USD")}/d
+                </li>
+              ))}
+            </ul>
+
+            <form onSubmit={handleUploadDocument} style={{ display: "grid", gap: "0.5rem", maxWidth: 540 }}>
+              <h3>Upload RFP / Scope Document</h3>
+              <input
+                type="text"
+                value={docTitle}
+                onChange={(e) => setDocTitle(e.target.value)}
+                placeholder="Document title"
+                required
+              />
+              <input
+                type="text"
+                value={docFilename}
+                onChange={(e) => setDocFilename(e.target.value)}
+                placeholder="Filename"
+                required
+              />
+              <input
+                type="text"
+                value={docMimeType}
+                onChange={(e) => setDocMimeType(e.target.value)}
+                placeholder="MIME type"
+              />
+              <textarea
+                rows={3}
+                value={docContentText}
+                onChange={(e) => setDocContentText(e.target.value)}
+                required
+              />
+              <button type="submit" disabled={busy}>
+                Stage & Upload Document
+              </button>
+            </form>
+
+            <ul>
+              {documents.map((doc) => (
+                <li key={doc.id}>
+                  <strong>{doc.filename}</strong> ({doc.status}, {doc.byte_size} bytes) —{" "}
+                  <a href={api.getDocumentDownloadUrl(doc.id)}>Download</a>
+                </li>
+              ))}
+            </ul>
           </div>
 
           <div>

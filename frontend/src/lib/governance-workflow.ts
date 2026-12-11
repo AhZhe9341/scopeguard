@@ -1,7 +1,17 @@
+import type { CapabilityItem, CreateDocumentInput } from "./governance-api";
+
 export interface ScopeRiskSummaryInput {
   riskLevel: string;
   totalEffortDays: string;
   guardrailFlagCount: number;
+}
+
+export interface DocumentDraftInput {
+  opportunityCode: string;
+  title: string;
+  filename: string;
+  mimeType: string;
+  contentText: string;
 }
 
 const APPROVER_ROLES = new Set(["SALES_LEAD", "DELIVERY_LEAD", "ADMIN"]);
@@ -29,4 +39,26 @@ export function formatCurrencyAmount(rawAmount: string | number, currency = "USD
   }).format(safeValue);
   const code = currency.trim().toUpperCase() || "USD";
   return `${code} ${formatted}`;
+}
+
+export function filterCapabilitiesByCategory(
+  items: ReadonlyArray<CapabilityItem>,
+  categoryFilter: string,
+): CapabilityItem[] {
+  const normalized = categoryFilter.trim().toUpperCase();
+  if (!normalized) {
+    return [...items];
+  }
+  return items.filter((item) => item.category.trim().toUpperCase() === normalized);
+}
+
+export function buildDocumentDraftPayload(input: DocumentDraftInput): CreateDocumentInput {
+  const mime = input.mimeType.trim().toLowerCase();
+  return {
+    opportunity_code: input.opportunityCode.trim().toUpperCase(),
+    title: input.title.trim(),
+    filename: input.filename.trim(),
+    mime_type: mime.length > 0 ? mime : "text/markdown",
+    content_text: input.contentText,
+  };
 }
