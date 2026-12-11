@@ -24,6 +24,14 @@ class Settings(BaseSettings):
     # PostgreSQL
     database_url: str = Field(min_length=10)
 
+    # Object Storage (memory for tests/dry-runs, s3 for MinIO/AWS S3)
+    object_store_backend: str = Field(default="memory", pattern=r"^(memory|s3)$")
+    s3_endpoint_url: str = Field(default="http://localhost:9000")
+    s3_bucket: str = Field(default="scopeguard-docs", min_length=1)
+    s3_region: str = Field(default="us-east-1", min_length=1)
+    s3_access_key: str = Field(default="")
+    s3_secret_key: str = Field(default="")
+
     # Email (SMTP)
     smtp_host: str = Field(default="localhost", min_length=1)
     smtp_port: int = Field(default=1025, ge=1, le=65535)
@@ -38,12 +46,12 @@ class Settings(BaseSettings):
     llm_model_name: str = Field(default="gpt-4o-mini", min_length=1)
     llm_allowed_zdr_hosts: str = Field(default="")
 
-    @field_validator("llm_base_url")
+    @field_validator("llm_base_url", "s3_endpoint_url")
     @classmethod
-    def validate_llm_base_url(cls, value: str) -> str:
+    def validate_http_url(cls, value: str) -> str:
         parsed = urlparse(value.strip())
         if parsed.scheme not in {"https", "http"} or not parsed.hostname:
-            raise ValueError("LLM_BASE_URL must be a valid HTTP(S) URL with a hostname.")
+            raise ValueError("URL must be a valid HTTP(S) URL with a hostname.")
         return value.rstrip("/")
 
     def allowed_zdr_host_set(self) -> set[str]:
@@ -54,6 +62,13 @@ class Settings(BaseSettings):
     def validate_startup_invariants(self) -> None:
         if self.session_max_ttl_seconds < self.session_idle_ttl_seconds:
             raise ValueError("SESSION_MAX_TTL_SECONDS must be >= SESSION_IDLE_TTL_SECONDS.")
+
+        if self.object_store_backend == "s3" and (
+            not self.s3_access_key.strip() or not self.s3_secret_key.strip()
+        ):
+            raise ValueError(
+                "S3_ACCESS_KEY and S3_SECRET_KEY must be set when OBJECT_STORE_BACKEND=s3."
+            )
 
         if self.app_env == "production":
             if not self.session_cookie_secure:

@@ -5,25 +5,24 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import record_audit_log
+from app.core.config import Settings, get_settings
 from app.core.database import get_db_session
 from app.core.idempotency import execute_idempotent
 from app.modules.document_ingestion.models import IngestionDocument
 from app.modules.document_ingestion.service import (
-    InMemoryObjectStore,
     ObjectStore,
     list_documents_by_opportunity,
     validate_and_stage_upload,
 )
+from app.modules.document_ingestion.storage import build_object_store
 from app.modules.identity_auth.models import User
 from app.modules.identity_auth.router import get_current_user, require_csrf, require_roles
 
 router = APIRouter(prefix="/api/documents", tags=["document-ingestion"])
 
-_DEFAULT_STORE: ObjectStore = InMemoryObjectStore()
 
-
-def get_object_store() -> ObjectStore:
-    return _DEFAULT_STORE
+def get_object_store(settings: Settings = Depends(get_settings)) -> ObjectStore:
+    return build_object_store(settings)
 
 
 class CreateDocumentRequest(BaseModel):
