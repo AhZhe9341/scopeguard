@@ -61,14 +61,9 @@ include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "Unidirectional ScopeGuard V1 module DAG"
-type = "acyclic"
+type = "acyclic_siblings"
 ancestors = [
-    "app.modules.approval_workflow",
-    "app.modules.quoting_workbench",
-    "app.modules.scope_analysis",
-    "app.modules.document_ingestion",
-    "app.modules.capability_catalog",
-    "app.modules.identity_auth",
+    "app.modules",
 ]
 
 [dependency-groups]

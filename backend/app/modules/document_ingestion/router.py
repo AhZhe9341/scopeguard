@@ -12,12 +12,11 @@ from app.core.errors import AppError
 from app.core.idempotency import execute_idempotent
 from app.modules.document_ingestion.models import IngestionDocument
 from app.modules.document_ingestion.service import (
-    ObjectStore,
     get_document_for_user,
     list_documents_by_opportunity,
     validate_and_stage_upload,
 )
-from app.modules.document_ingestion.storage import build_object_store
+from app.modules.document_ingestion.storage import ObjectStore, build_object_store
 from app.modules.identity_auth.models import User
 from app.modules.identity_auth.router import get_current_user, require_csrf, require_roles
 

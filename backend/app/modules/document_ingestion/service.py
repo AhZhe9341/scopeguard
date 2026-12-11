@@ -2,13 +2,13 @@ import hashlib
 import re
 import uuid
 from dataclasses import dataclass
-from typing import Protocol
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
 from app.modules.document_ingestion.models import IngestionDocument
+from app.modules.document_ingestion.storage import ObjectStore
 
 MAX_UPLOAD_BYTES: int = 25 * 1024 * 1024  # 25 MiB
 ALLOWED_MIME_TYPES: frozenset[str] = frozenset(
@@ -19,28 +19,6 @@ ALLOWED_MIME_TYPES: frozenset[str] = frozenset(
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     }
 )
-
-
-class ObjectStore(Protocol):
-    async def put(self, *, key: str, data: bytes, content_type: str) -> None: ...
-
-    async def get(self, key: str) -> bytes: ...
-
-
-class InMemoryObjectStore:
-    """In-memory object store for unit tests and local dry runs."""
-
-    def __init__(self) -> None:
-        self._blobs: dict[str, bytes] = {}
-
-    async def put(self, *, key: str, data: bytes, content_type: str) -> None:
-        _ = content_type
-        self._blobs[key] = bytes(data)
-
-    async def get(self, key: str) -> bytes:
-        if key not in self._blobs:
-            raise KeyError(f"Object not found: {key}")
-        return bytes(self._blobs[key])
 
 
 @dataclass(frozen=True, slots=True)

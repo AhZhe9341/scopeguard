@@ -1,13 +1,36 @@
 import hashlib
 import hmac
 from datetime import UTC, datetime
+from typing import Protocol
 from urllib.parse import quote, urlparse
 
 import httpx
 
 from app.core.config import Settings
 from app.core.errors import AppError
-from app.modules.document_ingestion.service import InMemoryObjectStore, ObjectStore
+
+
+class ObjectStore(Protocol):
+    async def put(self, *, key: str, data: bytes, content_type: str) -> None: ...
+
+    async def get(self, key: str) -> bytes: ...
+
+
+class InMemoryObjectStore:
+    """In-memory object store for unit tests and local dry runs."""
+
+    def __init__(self) -> None:
+        self._blobs: dict[str, bytes] = {}
+
+    async def put(self, *, key: str, data: bytes, content_type: str) -> None:
+        _ = content_type
+        self._blobs[key] = bytes(data)
+
+    async def get(self, key: str) -> bytes:
+        if key not in self._blobs:
+            raise KeyError(f"Object not found: {key}")
+        return bytes(self._blobs[key])
+
 
 _DEFAULT_MEMORY_STORE = InMemoryObjectStore()
 
