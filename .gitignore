@@ -25,3 +25,6 @@ data/
 .DS_Store
 **/.coverage*
 .coverage*
+
+# Local SQLite runtime database
+backend/.local_dev.db
