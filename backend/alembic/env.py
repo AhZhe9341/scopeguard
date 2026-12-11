@@ -6,7 +6,12 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 import app.core.models
-import app.modules.identity_auth.models  # noqa: F401
+import app.modules.approval_workflow.models
+import app.modules.capability_catalog.models
+import app.modules.document_ingestion.models
+import app.modules.identity_auth.models
+import app.modules.quoting_workbench.models
+import app.modules.scope_analysis.models  # noqa: F401
 from alembic import context
 from app.core.config import get_settings
 from app.core.database import Base
