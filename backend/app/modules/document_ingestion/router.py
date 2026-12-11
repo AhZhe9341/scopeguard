@@ -1,3 +1,4 @@
+import re
 import uuid
 
 from fastapi import APIRouter, Depends, Header, Query, Response
@@ -25,6 +26,12 @@ router = APIRouter(prefix="/api/documents", tags=["document-ingestion"])
 
 def get_object_store(settings: Settings = Depends(get_settings)) -> ObjectStore:
     return build_object_store(settings)
+
+
+def _safe_download_filename(filename: str) -> str:
+    base_name = filename.rsplit("/", 1)[-1].rsplit("\\", 1)[-1].strip()
+    cleaned = re.sub(r"[^A-Za-z0-9._-]", "_", base_name).strip("._")
+    return cleaned[:180] or "download.bin"
 
 
 class CreateDocumentRequest(BaseModel):
@@ -87,11 +94,12 @@ async def download_document(
             status_code=404,
         ) from exc
 
+    safe_name = _safe_download_filename(doc.filename)
     return Response(
         content=content,
         media_type=doc.mime_type,
         headers={
-            "Content-Disposition": f'attachment; filename="{doc.filename}"',
+            "Content-Disposition": f'attachment; filename="{safe_name}"',
             "X-Content-Type-Options": "nosniff",
         },
     )
