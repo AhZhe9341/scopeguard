@@ -101,47 +101,43 @@ export default function GovernanceWorkbenchPage() {
     };
   }, [api, refreshOpportunityContext]);
 
-  async function handleLogin(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function runAction(fallbackError: string, action: () => Promise<void>) {
     setBusy(true);
     setErrorMessage(null);
     setStatusMessage(null);
     try {
+      await action();
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : fallbackError);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleLogin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await runAction("Login failed", async () => {
       const res = await api.login(email, password);
       setUser(res.user);
       setCsrfToken(res.csrf_token);
       setPassword("");
       await refreshOpportunityContext(opportunityCode);
       setStatusMessage(`Signed in as ${res.user.email}`);
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : "Login failed");
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   async function handleLoadContext(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setBusy(true);
-    setErrorMessage(null);
-    setStatusMessage(null);
-    try {
+    await runAction("Failed to load opportunity context", async () => {
       await refreshOpportunityContext(opportunityCode);
       setQuoteDraft(null);
       setStatusMessage(`Loaded context for ${opportunityCode}`);
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : "Failed to load opportunity context");
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   async function handleUploadDocument(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setBusy(true);
-    setErrorMessage(null);
-    setStatusMessage(null);
-    try {
+    await runAction("Failed to upload document", async () => {
       const payload = buildDocumentDraftPayload({
         opportunityCode,
         title: docTitle,
@@ -152,18 +148,11 @@ export default function GovernanceWorkbenchPage() {
       await api.createDocument(payload, csrfToken);
       setDocuments(await api.listDocuments(opportunityCode));
       setStatusMessage(`Uploaded document ${payload.filename}`);
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : "Failed to upload document");
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   async function handleEvaluateScope() {
-    setBusy(true);
-    setErrorMessage(null);
-    setStatusMessage(null);
-    try {
+    await runAction("Failed to evaluate scope", async () => {
       const reqs = requirementsText
         .split(/\r?\n/)
         .map((line) => line.trim())
@@ -178,18 +167,11 @@ export default function GovernanceWorkbenchPage() {
       );
       setLatestAssessment(result);
       setStatusMessage(`Scope evaluated (${result.risk_level})`);
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : "Failed to evaluate scope");
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   async function handleCalculateQuote() {
-    setBusy(true);
-    setErrorMessage(null);
-    setStatusMessage(null);
-    try {
+    await runAction("Failed to calculate quote", async () => {
       const draft = await api.calculateQuote(
         {
           opportunity_code: opportunityCode,
@@ -208,26 +190,15 @@ export default function GovernanceWorkbenchPage() {
           ? "Quote created with approval required due to margin guardrail"
           : "Quote calculated within margin guardrail",
       );
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : "Failed to calculate quote");
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   async function handleApprovalDecision(approvalId: string, decision: ApprovalDecision) {
-    setBusy(true);
-    setErrorMessage(null);
-    setStatusMessage(null);
-    try {
+    await runAction("Failed to decide approval", async () => {
       await api.decideApproval(approvalId, { decision }, csrfToken);
       setApprovals(await api.listApprovals(opportunityCode));
       setStatusMessage(`Approval marked as ${decision}`);
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : "Failed to decide approval");
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   const approverAllowed = canApproveQuote(user?.roles);
