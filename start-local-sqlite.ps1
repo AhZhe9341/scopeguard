@@ -7,8 +7,9 @@ $FrontendDir = Join-Path $RepoRoot "frontend"
 $VenvPython = Join-Path $BackendDir ".venv\Scripts\python.exe"
 $VenvUvicorn = Join-Path $BackendDir ".venv\Scripts\uvicorn.exe"
 $VenvAlembic = Join-Path $BackendDir ".venv\Scripts\alembic.exe"
-$NodeExe = "C:\Program Files\nodejs\node.exe"
-$DbPath = Join-Path $BackendDir ".local_dev.db"
+
+$NodeCmd = Get-Command node.exe -ErrorAction SilentlyContinue
+$NodeExe = if ($NodeCmd) { $NodeCmd.Source } else { "C:\Program Files\nodejs\node.exe" }
 
 if (-not (Test-Path $VenvPython)) {
     throw "Backend virtualenv not found at $VenvPython"
