@@ -20,6 +20,13 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 
+def _now_default() -> sa.TextClause:
+    bind = op.get_bind()
+    if bind is not None and bind.dialect.name == "sqlite":
+        return sa.text("CURRENT_TIMESTAMP")
+    return sa.text("now()")
+
+
 def upgrade() -> None:
     """Upgrade schema."""
     op.create_table(
@@ -38,13 +45,13 @@ def upgrade() -> None:
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
-            server_default=sa.text("now()"),
+            server_default=_now_default(),
             nullable=False,
         ),
         sa.Column(
             "updated_at",
             sa.DateTime(timezone=True),
-            server_default=sa.text("now()"),
+            server_default=_now_default(),
             nullable=False,
         ),
         sa.PrimaryKeyConstraint("id"),
@@ -65,13 +72,13 @@ def upgrade() -> None:
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
-            server_default=sa.text("now()"),
+            server_default=_now_default(),
             nullable=False,
         ),
         sa.Column(
             "last_seen_at",
             sa.DateTime(timezone=True),
-            server_default=sa.text("now()"),
+            server_default=_now_default(),
             nullable=False,
         ),
         sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"),
@@ -98,7 +105,7 @@ def upgrade() -> None:
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
-            server_default=sa.text("now()"),
+            server_default=_now_default(),
             nullable=False,
         ),
         sa.ForeignKeyConstraint(["invited_by_user_id"], ["users.id"], ondelete="RESTRICT"),
@@ -123,7 +130,7 @@ def upgrade() -> None:
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
-            server_default=sa.text("now()"),
+            server_default=_now_default(),
             nullable=False,
         ),
         sa.PrimaryKeyConstraint("id"),
@@ -146,7 +153,7 @@ def upgrade() -> None:
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
-            server_default=sa.text("now()"),
+            server_default=_now_default(),
             nullable=False,
         ),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
@@ -170,7 +177,7 @@ def upgrade() -> None:
         sa.Column(
             "updated_at",
             sa.DateTime(timezone=True),
-            server_default=sa.text("now()"),
+            server_default=_now_default(),
             nullable=False,
         ),
         sa.PrimaryKeyConstraint("bucket_key"),
@@ -191,7 +198,7 @@ def upgrade() -> None:
         sa.Column(
             "next_attempt_at",
             sa.DateTime(timezone=True),
-            server_default=sa.text("now()"),
+            server_default=_now_default(),
             nullable=False,
         ),
         sa.Column("last_error", sa.Text(), nullable=True),
@@ -199,7 +206,7 @@ def upgrade() -> None:
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
-            server_default=sa.text("now()"),
+            server_default=_now_default(),
             nullable=False,
         ),
         sa.PrimaryKeyConstraint("id"),

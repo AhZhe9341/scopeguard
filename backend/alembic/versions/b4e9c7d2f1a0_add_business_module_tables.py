@@ -19,6 +19,13 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 
+def _now_default() -> sa.TextClause:
+    bind = op.get_bind()
+    if bind is not None and bind.dialect.name == "sqlite":
+        return sa.text("CURRENT_TIMESTAMP")
+    return sa.text("now()")
+
+
 def upgrade() -> None:
     op.create_table(
         "capability_items",
@@ -45,13 +52,13 @@ def upgrade() -> None:
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
-            server_default=sa.text("now()"),
+            server_default=_now_default(),
             nullable=False,
         ),
         sa.Column(
             "updated_at",
             sa.DateTime(timezone=True),
-            server_default=sa.text("now()"),
+            server_default=_now_default(),
             nullable=False,
         ),
         sa.PrimaryKeyConstraint("id"),
@@ -79,13 +86,13 @@ def upgrade() -> None:
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
-            server_default=sa.text("now()"),
+            server_default=_now_default(),
             nullable=False,
         ),
         sa.Column(
             "updated_at",
             sa.DateTime(timezone=True),
-            server_default=sa.text("now()"),
+            server_default=_now_default(),
             nullable=False,
         ),
         sa.ForeignKeyConstraint(["uploaded_by_user_id"], ["users.id"], ondelete="RESTRICT"),
@@ -139,7 +146,7 @@ def upgrade() -> None:
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
-            server_default=sa.text("now()"),
+            server_default=_now_default(),
             nullable=False,
         ),
         sa.ForeignKeyConstraint(["document_id"], ["ingestion_documents.id"], ondelete="SET NULL"),
@@ -186,7 +193,7 @@ def upgrade() -> None:
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
-            server_default=sa.text("now()"),
+            server_default=_now_default(),
             nullable=False,
         ),
         sa.ForeignKeyConstraint(["assessment_id"], ["scope_assessments.id"], ondelete="SET NULL"),
@@ -227,7 +234,7 @@ def upgrade() -> None:
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
-            server_default=sa.text("now()"),
+            server_default=_now_default(),
             nullable=False,
         ),
         sa.ForeignKeyConstraint(["requested_by_user_id"], ["users.id"], ondelete="RESTRICT"),

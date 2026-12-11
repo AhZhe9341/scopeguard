@@ -1,18 +1,42 @@
 from collections.abc import AsyncGenerator
+from typing import Any
 
+from sqlalchemy import DateTime, func
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
     async_sessionmaker,
     create_async_engine,
 )
+from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.sql.expression import FunctionElement
+from sqlalchemy.types import TypeEngine
 
 from app.core.config import get_settings
 
 
 class Base(DeclarativeBase):
     pass
+
+
+class _UtcTimestamp(FunctionElement[Any]):
+    type: TypeEngine[Any] = DateTime(timezone=True)
+    inherit_cache = True
+
+
+@compiles(_UtcTimestamp, "default")
+def _compile_utc_timestamp_default(element: _UtcTimestamp, compiler: Any, **kw: Any) -> str:
+    return str(compiler.process(func.now(), **kw))
+
+
+@compiles(_UtcTimestamp, "sqlite")
+def _compile_utc_timestamp_sqlite(element: _UtcTimestamp, compiler: Any, **kw: Any) -> str:
+    return str(compiler.process(func.current_timestamp(), **kw))
+
+
+def utc_timestamp_default() -> FunctionElement[Any]:
+    return _UtcTimestamp()
 
 
 def build_engine(database_url: str | None = None) -> AsyncEngine:
