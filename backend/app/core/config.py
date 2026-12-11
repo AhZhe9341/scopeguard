@@ -14,6 +14,9 @@ class Settings(BaseSettings):
 
     app_env: str = Field(default="development", pattern=r"^(development|staging|production|test)$")
     app_base_url: str = Field(default="http://localhost:8080")
+    cors_allowed_origins: str = Field(
+        default="http://127.0.0.1:3000,http://localhost:3000"
+    )
 
     # Session & Cookie
     session_cookie_name: str = Field(default="sg_session", min_length=3, max_length=64)
@@ -53,6 +56,14 @@ class Settings(BaseSettings):
         if parsed.scheme not in {"https", "http"} or not parsed.hostname:
             raise ValueError("URL must be a valid HTTP(S) URL with a hostname.")
         return value.rstrip("/")
+
+
+    def cors_origin_list(self) -> list[str]:
+        return [
+            origin.strip().rstrip("/")
+            for origin in self.cors_allowed_origins.split(",")
+            if origin.strip()
+        ]
 
     def allowed_zdr_host_set(self) -> set[str]:
         return {
