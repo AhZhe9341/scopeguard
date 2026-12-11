@@ -26,7 +26,7 @@ export default function GovernanceWorkbenchPage() {
 
   const [email, setEmail] = useState("admin@scopeguard.local");
   const [password, setPassword] = useState("");
-  const [user, setUser] = useState<UserProfile null |>(null);
+  const [user, setUser] = useState<UserProfile | null>(null);
   const [csrfToken, setCsrfToken] = useState("");
 
   const [opportunityCode, setOpportunityCode] = useState("OPP-2026-01");
@@ -46,8 +46,8 @@ export default function GovernanceWorkbenchPage() {
 
   const [capabilities, setCapabilities] = useState<CapabilityItem[]>([]);
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
-  const [latestAssessment, setLatestAssessment] = useState<ScopeAssessment null |>(null);
-  const [quoteDraft, setQuoteDraft] = useState<QuoteDraft null |>(null);
+  const [latestAssessment, setLatestAssessment] = useState<ScopeAssessment | null>(null);
+  const [quoteDraft, setQuoteDraft] = useState<QuoteDraft | null>(null);
   const [approvals, setApprovals] = useState<ApprovalItem[]>([]);
 
   const [statusMessage, setStatusMessage] = useState<string | null>(null);

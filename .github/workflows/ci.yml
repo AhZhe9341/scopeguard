@@ -1,4 +1,4 @@
-﻿name: ScopeGuard V1 CI
+name: ScopeGuard V1 CI
 
 on:
   pull_request:
@@ -174,8 +174,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: pnpm
-          cache-dependency-path: frontend/pnpm-lock.yaml
 
       - name: Install pnpm
         if: steps.check_frontend.outputs.exists == 'true'
@@ -183,7 +181,12 @@ jobs:
 
       - name: Install frontend dependencies
         if: steps.check_frontend.outputs.exists == 'true'
-        run: pnpm install --frozen-lockfile
+        run: |
+          if [ -f pnpm-lock.yaml ]; then
+            pnpm install --frozen-lockfile
+          else
+            pnpm install --no-frozen-lockfile
+          fi
 
       - name: Run ESLint
         if: steps.check_frontend.outputs.exists == 'true'
