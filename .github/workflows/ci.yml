@@ -178,6 +178,8 @@ jobs:
       - name: Install pnpm
         if: steps.check_frontend.outputs.exists == 'true'
         uses: pnpm/action-setup@v4
+        with:
+          version: 9
 
       - name: Install frontend dependencies
         if: steps.check_frontend.outputs.exists == 'true'
