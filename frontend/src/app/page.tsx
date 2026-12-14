@@ -7,7 +7,9 @@ import { DocumentIngestionSection } from "@/components/DocumentIngestionSection/
 import { QuoteGuardrailSection } from "@/components/QuoteGuardrailSection/QuoteGuardrailSection";
 import { ScopeEvaluationSection } from "@/components/ScopeEvaluationSection/ScopeEvaluationSection";
 import { SignInPanel } from "@/components/SignInPanel/SignInPanel";
+import { ToastBanner } from "@/components/ToastBanner/ToastBanner";
 import { WorkbenchHeader } from "@/components/WorkbenchHeader/WorkbenchHeader";
+import { WorkflowStepper } from "@/components/WorkflowStepper/WorkflowStepper";
 import {
   ApprovalDecision,
   ApprovalItem,
@@ -27,6 +29,18 @@ import {
   resolveSessionCsrfToken,
   syncQuoteDraftWithApprovals,
 } from "@/lib/governance-workflow";
+import {
+  getMessages,
+  Locale,
+  loadLocalePreference,
+  resolveInitialLocale,
+  saveLocalePreference,
+} from "@/lib/i18n";
+import {
+  deriveWorkflowProgress,
+  inferFilenameFromTitle,
+  WorkflowStepId,
+} from "@/lib/workbench-guidance";
 
 const DEFAULT_API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
 const INITIAL_OPPORTUNITY_CODE = "OPP-2026-01";
@@ -34,6 +48,7 @@ const INITIAL_OPPORTUNITY_CODE = "OPP-2026-01";
 export default function GovernanceWorkbenchPage() {
   const api = useMemo(() => createGovernanceApiClient(DEFAULT_API_BASE), []);
 
+  const [locale, setLocale] = useState<Locale>("zh-CN");
   const [email, setEmail] = useState("admin@scopeguard.local");
   const [password, setPassword] = useState("");
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -47,14 +62,13 @@ export default function GovernanceWorkbenchPage() {
   const [docFilename, setDocFilename] = useState("rfp-brief.md");
   const [docMimeType, setDocMimeType] = useState("text/markdown");
   const [docContentText, setDocContentText] = useState(
-    "Enterprise SSO with OIDC\nImmutable compliance audit trail",
+    "Customer requests SSO integration, audit logging, and bespoke legacy ERP migration.",
   );
-
   const [requirementsText, setRequirementsText] = useState(
-    "Enterprise SSO with OIDC\nImmutable compliance audit trail",
+    "SSO Authentication\nAudit Logging & Compliance Export\nCustom ERP Connector",
   );
-  const [discountPct, setDiscountPct] = useState("10.00");
-  const [targetMarginPct, setTargetMarginPct] = useState("20.00");
+  const [discountPct, setDiscountPct] = useState("10");
+  const [targetMarginPct, setTargetMarginPct] = useState("20");
 
   const [capabilities, setCapabilities] = useState<CapabilityItem[]>([]);
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
@@ -64,21 +78,29 @@ export default function GovernanceWorkbenchPage() {
 
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [activeAction, setActiveAction] = useState<string | null>(null);
+
+  const messages = useMemo(() => getMessages(locale), [locale]);
+  const anyBusy = activeAction !== null;
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
 
   const refreshOpportunityContext = useCallback(
     async (oppCode: string) => {
-      const [caps, docs, pendingApprovals] = await Promise.all([
+      const [caps, docs, approvalList] = await Promise.all([
         api.listCapabilities(),
         api.listDocuments(oppCode),
         api.listApprovals(oppCode),
       ]);
       setCapabilities(caps);
       setDocuments(docs);
-      setApprovals(pendingApprovals);
+      setApprovals(approvalList);
+
       try {
-        const latest = await api.getLatestScopeAssessment(oppCode);
-        setLatestAssessment(latest);
+        const assessment = await api.getLatestScopeAssessment(oppCode);
+        setLatestAssessment(assessment);
       } catch {
         setLatestAssessment(null);
       }
@@ -88,16 +110,24 @@ export default function GovernanceWorkbenchPage() {
 
   useEffect(() => {
     let active = true;
+    const storedLocale = loadLocalePreference();
+    if (storedLocale) {
+      setLocale(storedLocale);
+    }
+
     api
       .getMe()
       .then(async (profile) => {
         if (!active) return;
+        const resolvedLocale = resolveInitialLocale(profile.preferred_locale, storedLocale);
+        setLocale(resolvedLocale);
+
         const recoveredCsrf = resolveSessionCsrfToken(profile.csrf_token, loadCsrfToken());
         if (!recoveredCsrf) {
           clearCsrfToken();
           setCsrfToken("");
           setUser(null);
-          setErrorMessage("Session CSRF token unavailable. Please sign in again.");
+          setErrorMessage(getMessages(resolvedLocale).auth.sessionCsrfMissing);
           return;
         }
         setUser(profile);
@@ -120,8 +150,17 @@ export default function GovernanceWorkbenchPage() {
     };
   }, [api, refreshOpportunityContext]);
 
-  async function runAction(fallbackError: string, action: () => Promise<void>) {
-    setBusy(true);
+  function handleLocaleChange(nextLocale: Locale) {
+    setLocale(nextLocale);
+    saveLocalePreference(nextLocale);
+  }
+
+  async function runAction(
+    actionKey: string,
+    fallbackError: string,
+    action: () => Promise<void>,
+  ) {
+    setActiveAction(actionKey);
     setErrorMessage(null);
     setStatusMessage(null);
     try {
@@ -129,25 +168,37 @@ export default function GovernanceWorkbenchPage() {
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : fallbackError);
     } finally {
-      setBusy(false);
+      setActiveAction(null);
     }
+  }
+
+  function handleJumpToStep(stepId: WorkflowStepId) {
+    const target = document.getElementById(`step-${stepId}`);
+    if (!target) return;
+    target.scrollIntoView({ behavior: "smooth", block: "start" });
+    target.focus({ preventScroll: true });
   }
 
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    await runAction("Login failed", async () => {
+    await runAction("login", messages.auth.loginFailed, async () => {
       const res = await api.login(email, password);
       setUser(res.user);
       setCsrfToken(res.csrf_token);
       saveCsrfToken(res.csrf_token);
       setPassword("");
+
+      const storedLocale = loadLocalePreference();
+      const nextLocale = resolveInitialLocale(res.user.preferred_locale, storedLocale);
+      setLocale(nextLocale);
+
       await refreshOpportunityContext(activeOpportunityCode);
-      setStatusMessage(`Signed in as ${res.user.email}`);
+      setStatusMessage(getMessages(nextLocale).auth.signedInAs(res.user.email));
     });
   }
 
   async function handleLogout() {
-    await runAction("Logout failed", async () => {
+    await runAction("logout", messages.auth.logoutFailed, async () => {
       await api.logout(csrfToken);
       clearCsrfToken();
       setCsrfToken("");
@@ -157,7 +208,7 @@ export default function GovernanceWorkbenchPage() {
       setLatestAssessment(null);
       setQuoteDraft(null);
       setApprovals([]);
-      setStatusMessage("Signed out");
+      setStatusMessage(messages.auth.signedOut);
     });
   }
 
@@ -165,36 +216,64 @@ export default function GovernanceWorkbenchPage() {
     event.preventDefault();
     const targetCode = normalizeOpportunityCode(opportunityCodeInput, activeOpportunityCode);
     setOpportunityCodeInput(targetCode);
-    await runAction("Failed to load opportunity context", async () => {
+    await runAction("context", messages.context.loadFailed, async () => {
       await refreshOpportunityContext(targetCode);
       setActiveOpportunityCode(targetCode);
       setQuoteDraft(null);
-      setStatusMessage(`Loaded context for ${targetCode}`);
+      setStatusMessage(messages.context.loadedStatus(targetCode));
     });
+  }
+
+  function handleLoadLocalFile(payload: {
+    title: string;
+    filename: string;
+    mimeType: string;
+    contentText: string;
+  }) {
+    setDocTitle(payload.title);
+    setDocFilename(payload.filename);
+    setDocMimeType(payload.mimeType);
+    setDocContentText(payload.contentText);
+    setErrorMessage(null);
+    setStatusMessage(messages.documents.fileLoadedStatus(payload.filename));
+  }
+
+  function handleFillSampleDocument() {
+    setDocTitle(messages.documents.sampleTitle);
+    setDocFilename(messages.documents.sampleFilename);
+    setDocMimeType("text/markdown");
+    setDocContentText(messages.documents.sampleContent);
+    setErrorMessage(null);
+    setStatusMessage(messages.documents.sampleLoadedStatus);
   }
 
   async function handleUploadDocument(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    await runAction("Failed to upload document", async () => {
+    await runAction("upload", messages.documents.uploadFailed, async () => {
+      const resolvedFilename = docFilename.trim() || inferFilenameFromTitle(docTitle);
       const payload = buildDocumentDraftPayload({
         opportunityCode: activeOpportunityCode,
         title: docTitle,
-        filename: docFilename,
+        filename: resolvedFilename,
         mimeType: docMimeType,
         contentText: docContentText,
       });
       await api.createDocument(payload, csrfToken);
       setDocuments(await api.listDocuments(activeOpportunityCode));
-      setStatusMessage(`Uploaded document ${payload.filename}`);
+      setStatusMessage(messages.documents.uploadedStatus(payload.filename));
     });
   }
 
+  function handleFillSampleRequirements() {
+    setRequirementsText(messages.scope.sampleRequirements);
+  }
+
   async function handleEvaluateScope() {
-    await runAction("Failed to evaluate scope", async () => {
+    await runAction("scope", messages.scope.evaluateFailed, async () => {
       const reqs = requirementsText
         .split(/\r?\n/)
         .map((line) => line.trim())
-        .filter(Boolean);
+        .filter((line) => line.length > 0);
       const result = await api.evaluateScope(
         {
           opportunity_code: activeOpportunityCode,
@@ -204,12 +283,12 @@ export default function GovernanceWorkbenchPage() {
         csrfToken,
       );
       setLatestAssessment(result);
-      setStatusMessage(`Scope evaluated (${result.risk_level})`);
+      setStatusMessage(messages.scope.evaluatedStatus(result.risk_level));
     });
   }
 
   async function handleCalculateQuote() {
-    await runAction("Failed to calculate quote", async () => {
+    await runAction("quote", messages.quote.calculateFailed, async () => {
       const draft = await api.calculateQuote(
         {
           opportunity_code: activeOpportunityCode,
@@ -217,7 +296,6 @@ export default function GovernanceWorkbenchPage() {
           base_cost_total: latestAssessment ? latestAssessment.estimated_base_cost : "5000.00",
           discount_pct: discountPct,
           target_margin_pct: targetMarginPct,
-          currency: "USD",
         },
         csrfToken,
       );
@@ -225,65 +303,94 @@ export default function GovernanceWorkbenchPage() {
       setApprovals(await api.listApprovals(activeOpportunityCode));
       setStatusMessage(
         draft.requires_approval
-          ? "Quote created with approval required due to margin guardrail"
-          : "Quote calculated within margin guardrail",
+          ? messages.quote.createdApprovalRequired
+          : messages.quote.createdAutoCleared,
       );
     });
   }
 
   async function handleApprovalDecision(approvalId: string, decision: ApprovalDecision) {
-    await runAction("Failed to decide approval", async () => {
+    await runAction(`approval:${approvalId}`, messages.approvals.decideFailed, async () => {
       await api.decideApproval(approvalId, { decision }, csrfToken);
       setApprovals(await api.listApprovals(activeOpportunityCode));
-      setStatusMessage(`Approval marked as ${decision}`);
+      setStatusMessage(messages.approvals.decidedStatus(decision));
     });
   }
 
   const approverAllowed = canApproveQuote(user?.roles);
   const visibleCapabilities = filterCapabilitiesByCategory(capabilities, categoryFilter);
+  const capabilityCategories = useMemo(
+    () => Array.from(new Set(capabilities.map((cap) => cap.category))).sort(),
+    [capabilities],
+  );
   const pendingApprovalCount = approvals.filter((item) => item.status === "PENDING").length;
   const syncedQuoteDraft = syncQuoteDraftWithApprovals(quoteDraft, approvals);
+  const hasUnsavedOpportunityChange =
+    opportunityCodeInput.trim().toUpperCase() !== activeOpportunityCode;
+  const workflowProgress = deriveWorkflowProgress({
+    documentCount: documents.length,
+    hasAssessment: latestAssessment !== null,
+    quoteDraft: syncedQuoteDraft,
+    approvals,
+  });
+  const decidingApprovalId =
+    activeAction && activeAction.startsWith("approval:")
+      ? activeAction.slice("approval:".length)
+      : null;
 
   return (
-    <main aria-busy={busy || initializingSession} className="sg-shell">
+    <main aria-busy={anyBusy || initializingSession} className="sg-shell">
       <header className="sg-topbar">
-        <h1 className="sg-title">ScopeGuard V1 {"\u2014"} Pre-Sales Governance Workbench</h1>
-        <p className="sg-subtitle">
-          Capability catalog, RFP document ingestion, scope risk evaluation, margin guardrails, and
-          approval routing.
-        </p>
+        <div className="sg-topbar-row">
+          <div className="sg-topbar-copy">
+            <h1 className="sg-title">{messages.topbar.title}</h1>
+            <p className="sg-subtitle">{messages.topbar.subtitle}</p>
+          </div>
+          <div className="sg-lang-switch" role="group" aria-label={messages.topbar.languageLabel}>
+            <button
+              type="button"
+              aria-pressed={locale === "zh-CN"}
+              onClick={() => handleLocaleChange("zh-CN")}
+              className={locale === "zh-CN" ? "sg-lang-btn sg-lang-btn-active" : "sg-lang-btn"}
+            >
+              中文
+            </button>
+            <button
+              type="button"
+              aria-pressed={locale === "en-US"}
+              onClick={() => handleLocaleChange("en-US")}
+              className={locale === "en-US" ? "sg-lang-btn sg-lang-btn-active" : "sg-lang-btn"}
+            >
+              EN
+            </button>
+          </div>
+        </div>
       </header>
 
-      {(statusMessage || errorMessage) && (
-        <div className="sg-live-region">
-          {statusMessage && (
-            <p role="status" className="sg-alert sg-alert-success">
-              {statusMessage}
-            </p>
-          )}
-          {errorMessage && (
-            <p role="alert" className="sg-alert sg-alert-danger">
-              {errorMessage}
-            </p>
-          )}
-        </div>
-      )}
+      <ToastBanner
+        statusMessage={statusMessage}
+        errorMessage={errorMessage}
+        dismissLabel={messages.toast.dismiss}
+        onDismissStatus={() => setStatusMessage(null)}
+        onDismissError={() => setErrorMessage(null)}
+      />
 
       {initializingSession ? (
         <div
           role="status"
           aria-live="polite"
-          aria-label="Checking active session"
+          aria-label={messages.topbar.checkingSession}
           className="sg-skeleton-group"
         >
-          <div className="sg-skeleton" style={{ width: "40%" }} />
+          <div className="sg-skeleton sg-skeleton-short" />
           <div className="sg-skeleton sg-skeleton-tall" />
         </div>
       ) : !user ? (
         <SignInPanel
           email={email}
           password={password}
-          busy={busy}
+          submitting={activeAction === "login"}
+          messages={messages.auth}
           onEmailChange={setEmail}
           onPasswordChange={setPassword}
           onSubmit={handleLogin}
@@ -294,13 +401,23 @@ export default function GovernanceWorkbenchPage() {
             user={user}
             activeOpportunityCode={activeOpportunityCode}
             opportunityCodeInput={opportunityCodeInput}
+            hasUnsavedOpportunityChange={hasUnsavedOpportunityChange}
             documentCount={documents.length}
             latestRiskLevel={latestAssessment?.risk_level ?? null}
             pendingApprovalCount={pendingApprovalCount}
-            busy={busy}
+            loadingContext={activeAction === "context"}
+            signingOut={activeAction === "logout"}
+            anyBusy={anyBusy}
+            messages={messages.header}
             onOpportunityCodeChange={setOpportunityCodeInput}
             onLoadContext={handleLoadContext}
             onLogout={handleLogout}
+          />
+
+          <WorkflowStepper
+            progress={workflowProgress}
+            messages={messages.stepper}
+            onSelectStep={handleJumpToStep}
           />
 
           <div className="sg-workspace">
@@ -312,11 +429,17 @@ export default function GovernanceWorkbenchPage() {
                 docMimeType={docMimeType}
                 docContentText={docContentText}
                 documents={documents}
-                busy={busy}
+                uploading={activeAction === "upload"}
+                anyBusy={anyBusy}
+                recommended={workflowProgress.recommendedStep === "documents"}
+                messages={messages.documents}
                 onDocTitleChange={setDocTitle}
                 onDocFilenameChange={setDocFilename}
                 onDocMimeTypeChange={setDocMimeType}
                 onDocContentTextChange={setDocContentText}
+                onLoadLocalFile={handleLoadLocalFile}
+                onLocalFileError={(msg) => setErrorMessage(msg)}
+                onFillSample={handleFillSampleDocument}
                 onSubmit={handleUploadDocument}
                 getDownloadUrl={(docId) => api.getDocumentDownloadUrl(docId)}
               />
@@ -324,8 +447,12 @@ export default function GovernanceWorkbenchPage() {
               <ScopeEvaluationSection
                 requirementsText={requirementsText}
                 latestAssessment={latestAssessment}
-                busy={busy}
+                evaluating={activeAction === "scope"}
+                anyBusy={anyBusy}
+                recommended={workflowProgress.recommendedStep === "scope"}
+                messages={messages.scope}
                 onRequirementsChange={setRequirementsText}
+                onFillSample={handleFillSampleRequirements}
                 onEvaluate={handleEvaluateScope}
               />
 
@@ -334,9 +461,13 @@ export default function GovernanceWorkbenchPage() {
                 targetMarginPct={targetMarginPct}
                 latestAssessment={latestAssessment}
                 quoteDraft={syncedQuoteDraft}
-                busy={busy}
+                calculating={activeAction === "quote"}
+                anyBusy={anyBusy}
+                recommended={workflowProgress.recommendedStep === "quote"}
+                messages={messages.quote}
                 onDiscountChange={setDiscountPct}
                 onTargetMarginChange={setTargetMarginPct}
+                onJumpToScope={() => handleJumpToStep("scope")}
                 onCalculate={handleCalculateQuote}
               />
             </div>
@@ -345,14 +476,19 @@ export default function GovernanceWorkbenchPage() {
               <ApprovalQueuePanel
                 approvals={approvals}
                 approverAllowed={approverAllowed}
-                busy={busy}
+                decidingApprovalId={decidingApprovalId}
+                anyBusy={anyBusy}
+                recommended={workflowProgress.recommendedStep === "approval"}
+                messages={messages.approvals}
                 onDecide={handleApprovalDecision}
               />
 
               <CapabilityCatalogPanel
                 capabilities={visibleCapabilities}
+                categories={capabilityCategories}
                 totalCount={capabilities.length}
                 categoryFilter={categoryFilter}
+                messages={messages.catalog}
                 onCategoryFilterChange={setCategoryFilter}
               />
             </div>

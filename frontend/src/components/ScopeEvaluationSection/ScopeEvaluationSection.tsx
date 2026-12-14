@@ -1,11 +1,17 @@
-import { ScopeAssessment } from "@/lib/governance-api";
+import type { ScopeAssessment } from "@/lib/governance-api";
 import { formatCurrencyAmount, summarizeScopeRisk } from "@/lib/governance-workflow";
+import type { WorkbenchMessages } from "@/lib/i18n";
+import { formatGuardrailFlag } from "@/lib/workbench-guidance";
 
 interface ScopeEvaluationSectionProps {
   requirementsText: string;
   latestAssessment: ScopeAssessment | null;
-  busy: boolean;
+  evaluating: boolean;
+  anyBusy: boolean;
+  recommended: boolean;
+  messages: WorkbenchMessages["scope"];
   onRequirementsChange: (value: string) => void;
+  onFillSample: () => void;
   onEvaluate: () => void;
 }
 
@@ -20,28 +26,47 @@ function getRiskBadgeClass(riskLevel: string): string {
 export function ScopeEvaluationSection({
   requirementsText,
   latestAssessment,
-  busy,
+  evaluating,
+  anyBusy,
+  recommended,
+  messages,
   onRequirementsChange,
+  onFillSample,
   onEvaluate,
 }: ScopeEvaluationSectionProps) {
   return (
-    <section aria-labelledby="scope-eval-heading" className="sg-card">
+    <section
+      id="step-scope"
+      tabIndex={-1}
+      aria-labelledby="scope-eval-heading"
+      className={recommended ? "sg-card sg-card-recommended" : "sg-card"}
+    >
       <div className="sg-card-header">
         <h2 id="scope-eval-heading" className="sg-card-title">
-          2. Scope Evaluation
+          {messages.heading}
         </h2>
         {latestAssessment && (
           <span className={getRiskBadgeClass(latestAssessment.risk_level)}>
-            Risk: {latestAssessment.risk_level}
+            {messages.riskBadge(latestAssessment.risk_level)}
           </span>
         )}
       </div>
 
       <div className="sg-form">
         <div className="sg-field">
-          <label htmlFor="scope-requirements" className="sg-label">
-            Customer Requirements (one item per line)
-          </label>
+          <div className="sg-field-head">
+            <label htmlFor="scope-requirements" className="sg-label">
+              {messages.requirementsLabel}
+            </label>
+            <button
+              type="button"
+              disabled={anyBusy}
+              onClick={onFillSample}
+              className="sg-btn sg-btn-secondary sg-btn-sm"
+            >
+              {messages.fillSample}
+            </button>
+          </div>
           <textarea
             id="scope-requirements"
             rows={4}
@@ -49,20 +74,17 @@ export function ScopeEvaluationSection({
             value={requirementsText}
             onChange={(e) => onRequirementsChange(e.target.value)}
           />
-          <p className="sg-hint">
-            Evaluates capability coverage, effort estimate, and guardrail flags for the active
-            opportunity.
-          </p>
+          <p className="sg-hint">{messages.requirementsHint}</p>
         </div>
 
         <div className="sg-actions">
           <button
             type="button"
-            disabled={busy}
+            disabled={anyBusy}
             onClick={onEvaluate}
-            className="sg-btn sg-btn-primary"
+            className={recommended ? "sg-btn sg-btn-primary" : "sg-btn sg-btn-secondary"}
           >
-            {busy ? "Evaluating..." : "Evaluate Scope"}
+            {evaluating ? messages.evaluateBusy : messages.evaluateIdle}
           </button>
         </div>
       </div>
@@ -78,18 +100,36 @@ export function ScopeEvaluationSection({
           </div>
           <dl className="sg-metric-grid">
             <div>
-              <dt>Estimated Base Cost</dt>
+              <dt>{messages.baseCostLabel}</dt>
               <dd>{formatCurrencyAmount(latestAssessment.estimated_base_cost, "USD")}</dd>
             </div>
             <div>
-              <dt>Guardrail Flags</dt>
+              <dt>{messages.effortDaysLabel}</dt>
+              <dd>{latestAssessment.total_effort_days}d</dd>
+            </div>
+            <div>
+              <dt>{messages.flagsLabel}</dt>
               <dd>{latestAssessment.guardrail_flags.length}</dd>
             </div>
           </dl>
+          {latestAssessment.guardrail_flags.length > 0 ? (
+            <ul className="sg-flag-list">
+              {latestAssessment.guardrail_flags.map((flag, index) => {
+                const label = formatGuardrailFlag(flag);
+                return (
+                  <li key={`${index}-${label}`} className="sg-flag-item">
+                    {label}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="sg-hint sg-mt-2">{messages.noFlagsText}</p>
+          )}
         </div>
       ) : (
-        <p role="status" className="sg-empty" style={{ marginTop: "1rem" }}>
-          No scope assessment recorded yet for this opportunity.
+        <p role="status" className="sg-empty sg-mt-4">
+          {messages.emptyState}
         </p>
       )}
     </section>

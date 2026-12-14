@@ -1,9 +1,11 @@
 import { FormEvent } from "react";
+import type { WorkbenchMessages } from "@/lib/i18n";
 
 interface SignInPanelProps {
   email: string;
   password: string;
-  busy: boolean;
+  submitting: boolean;
+  messages: WorkbenchMessages["auth"];
   onEmailChange: (value: string) => void;
   onPasswordChange: (value: string) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
@@ -12,7 +14,8 @@ interface SignInPanelProps {
 export function SignInPanel({
   email,
   password,
-  busy,
+  submitting,
+  messages,
   onEmailChange,
   onPasswordChange,
   onSubmit,
@@ -21,16 +24,14 @@ export function SignInPanel({
     <section aria-labelledby="signin-heading" className="sg-card sg-auth-wrap">
       <div className="sg-card-header">
         <h2 id="signin-heading" className="sg-card-title">
-          Sign In
+          {messages.heading}
         </h2>
       </div>
-      <p className="sg-hint" style={{ marginBottom: "1rem" }}>
-        Authenticate with your ScopeGuard workbench account to manage scope, quotes, and approvals.
-      </p>
+      <p className="sg-hint sg-mb-4">{messages.intro}</p>
       <form onSubmit={onSubmit} className="sg-form">
         <div className="sg-field">
           <label htmlFor="login-email" className="sg-label">
-            Email
+            {messages.emailLabel}
           </label>
           <input
             id="login-email"
@@ -44,7 +45,7 @@ export function SignInPanel({
         </div>
         <div className="sg-field">
           <label htmlFor="login-password" className="sg-label">
-            Password
+            {messages.passwordLabel}
           </label>
           <input
             id="login-password"
@@ -57,8 +58,8 @@ export function SignInPanel({
           />
         </div>
         <div className="sg-actions">
-          <button type="submit" disabled={busy} className="sg-btn sg-btn-primary">
-            {busy ? "Signing in..." : "Sign In"}
+          <button type="submit" disabled={submitting} className="sg-btn sg-btn-primary">
+            {submitting ? messages.submitBusy : messages.submitIdle}
           </button>
         </div>
       </form>

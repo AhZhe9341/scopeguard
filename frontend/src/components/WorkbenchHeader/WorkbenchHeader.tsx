@@ -1,14 +1,19 @@
 import { FormEvent } from "react";
-import { UserProfile } from "@/lib/governance-api";
+import type { UserProfile } from "@/lib/governance-api";
+import type { WorkbenchMessages } from "@/lib/i18n";
 
 interface WorkbenchHeaderProps {
   user: UserProfile;
   activeOpportunityCode: string;
   opportunityCodeInput: string;
+  hasUnsavedOpportunityChange: boolean;
   documentCount: number;
   latestRiskLevel: string | null;
   pendingApprovalCount: number;
-  busy: boolean;
+  loadingContext: boolean;
+  signingOut: boolean;
+  anyBusy: boolean;
+  messages: WorkbenchMessages["header"];
   onOpportunityCodeChange: (value: string) => void;
   onLoadContext: (event: FormEvent<HTMLFormElement>) => void;
   onLogout: () => void;
@@ -18,22 +23,26 @@ export function WorkbenchHeader({
   user,
   activeOpportunityCode,
   opportunityCodeInput,
+  hasUnsavedOpportunityChange,
   documentCount,
   latestRiskLevel,
   pendingApprovalCount,
-  busy,
+  loadingContext,
+  signingOut,
+  anyBusy,
+  messages,
   onOpportunityCodeChange,
   onLoadContext,
   onLogout,
 }: WorkbenchHeaderProps) {
   return (
-    <section aria-label="Opportunity context and session summary" className="sg-context-bar">
+    <section aria-label={messages.regionLabel} className="sg-context-bar">
       <div className="sg-identity-row">
         <div className="sg-identity-meta">
           <div className="sg-user-line">
             <strong>{user.full_name}</strong> ({user.email})
           </div>
-          <div className="sg-roles" aria-label="Assigned roles">
+          <div className="sg-roles" aria-label={messages.rolesLabel}>
             {user.roles.map((role) => (
               <span key={role} className="sg-badge">
                 {role}
@@ -45,7 +54,7 @@ export function WorkbenchHeader({
         <form onSubmit={onLoadContext} className="sg-context-form">
           <div className="sg-field">
             <label htmlFor="opportunity-code" className="sg-label">
-              Opportunity Code
+              {messages.opportunityLabel}
             </label>
             <input
               id="opportunity-code"
@@ -56,35 +65,53 @@ export function WorkbenchHeader({
               required
             />
           </div>
-          <button type="submit" disabled={busy} className="sg-btn sg-btn-secondary">
-            {busy ? "Loading..." : "Load Opportunity Context"}
+          <button
+            type="submit"
+            disabled={anyBusy}
+            className={
+              hasUnsavedOpportunityChange
+                ? "sg-btn sg-btn-primary"
+                : "sg-btn sg-btn-secondary"
+            }
+          >
+            {loadingContext
+              ? messages.loadBusy
+              : hasUnsavedOpportunityChange
+                ? messages.switchReady
+                : messages.loadIdle}
           </button>
           <button
             type="button"
-            disabled={busy}
+            disabled={anyBusy}
             onClick={onLogout}
             className="sg-btn sg-btn-secondary"
           >
-            Sign Out
+            {signingOut ? messages.signOutBusy : messages.signOutIdle}
           </button>
         </form>
       </div>
 
+      {hasUnsavedOpportunityChange && (
+        <p role="status" className="sg-callout sg-callout-warning sg-mt-3">
+          {messages.pendingSwitchHint(activeOpportunityCode)}
+        </p>
+      )}
+
       <dl className="sg-kpi-grid sg-tabular">
         <div className="sg-kpi-item">
-          <dt>Opportunity</dt>
+          <dt>{messages.kpiOpportunity}</dt>
           <dd className="sg-mono">{activeOpportunityCode}</dd>
         </div>
         <div className="sg-kpi-item">
-          <dt>Staged Documents</dt>
+          <dt>{messages.kpiDocuments}</dt>
           <dd>{documentCount}</dd>
         </div>
         <div className="sg-kpi-item">
-          <dt>Latest Scope Risk</dt>
-          <dd>{latestRiskLevel ?? "Not evaluated"}</dd>
+          <dt>{messages.kpiRisk}</dt>
+          <dd>{latestRiskLevel ?? messages.notEvaluated}</dd>
         </div>
         <div className="sg-kpi-item">
-          <dt>Pending Approvals</dt>
+          <dt>{messages.kpiPendingApprovals}</dt>
           <dd>{pendingApprovalCount}</dd>
         </div>
       </dl>
