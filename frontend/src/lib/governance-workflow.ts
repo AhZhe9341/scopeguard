@@ -1,4 +1,4 @@
-import type { CapabilityItem, CreateDocumentInput } from "./governance-api";
+import type { ApprovalItem, CapabilityItem, CreateDocumentInput, QuoteDraft } from "./governance-api";
 
 export interface ScopeRiskSummaryInput {
   riskLevel: string;
@@ -61,4 +61,60 @@ export function buildDocumentDraftPayload(input: DocumentDraftInput): CreateDocu
     mime_type: mime.length > 0 ? mime : "text/markdown",
     content_text: input.contentText,
   };
+}
+
+export interface QuoteApprovalPresentation {
+  badgeLabel: string;
+  badgeTone: "success" | "warning" | "danger";
+  gateLabel: string;
+}
+
+export function syncQuoteDraftWithApprovals(
+  quoteDraft: QuoteDraft | null,
+  approvals: ReadonlyArray<ApprovalItem>,
+): QuoteDraft | null {
+  if (!quoteDraft) {
+    return null;
+  }
+
+  const matchingApproval = quoteDraft.approval_id
+    ? (approvals.find((item) => item.id === quoteDraft.approval_id) ??
+      approvals.find((item) => item.subject_id === quoteDraft.id))
+    : approvals.find((item) => item.subject_id === quoteDraft.id);
+
+  if (!matchingApproval) {
+    return quoteDraft;
+  }
+
+  const decisionStatus = matchingApproval.status.trim().toUpperCase();
+  if (decisionStatus !== "APPROVED" && decisionStatus !== "REJECTED") {
+    return quoteDraft;
+  }
+
+  if (quoteDraft.status.trim().toUpperCase() === decisionStatus) {
+    return quoteDraft;
+  }
+
+  return {
+    ...quoteDraft,
+    status: decisionStatus,
+  };
+}
+
+export function getQuoteApprovalPresentation(quoteDraft: QuoteDraft): QuoteApprovalPresentation {
+  const normalizedStatus = quoteDraft.status.trim().toUpperCase();
+  if (normalizedStatus === "APPROVED") {
+    return { badgeLabel: "Approved", badgeTone: "success", gateLabel: "Approved" };
+  }
+  if (normalizedStatus === "REJECTED") {
+    return { badgeLabel: "Rejected", badgeTone: "danger", gateLabel: "Rejected" };
+  }
+  if (quoteDraft.requires_approval) {
+    return {
+      badgeLabel: "Approval Required",
+      badgeTone: "warning",
+      gateLabel: "Escalation Required",
+    };
+  }
+  return { badgeLabel: "Within Guardrail", badgeTone: "success", gateLabel: "Auto-Cleared" };
 }

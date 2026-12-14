@@ -23,6 +23,7 @@ import {
   buildDocumentDraftPayload,
   canApproveQuote,
   filterCapabilitiesByCategory,
+  syncQuoteDraftWithApprovals,
 } from "@/lib/governance-workflow";
 
 const DEFAULT_API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
@@ -226,6 +227,7 @@ export default function GovernanceWorkbenchPage() {
   const approverAllowed = canApproveQuote(user?.roles);
   const visibleCapabilities = filterCapabilitiesByCategory(capabilities, categoryFilter);
   const pendingApprovalCount = approvals.filter((item) => item.status === "PENDING").length;
+  const syncedQuoteDraft = syncQuoteDraftWithApprovals(quoteDraft, approvals);
 
   return (
     <main aria-busy={busy || initializingSession} className="sg-shell">
@@ -315,7 +317,7 @@ export default function GovernanceWorkbenchPage() {
                 discountPct={discountPct}
                 targetMarginPct={targetMarginPct}
                 latestAssessment={latestAssessment}
-                quoteDraft={quoteDraft}
+                quoteDraft={syncedQuoteDraft}
                 busy={busy}
                 onDiscountChange={setDiscountPct}
                 onTargetMarginChange={setTargetMarginPct}

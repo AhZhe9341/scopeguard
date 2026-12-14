@@ -1,5 +1,5 @@
 import { QuoteDraft, ScopeAssessment } from "@/lib/governance-api";
-import { formatCurrencyAmount } from "@/lib/governance-workflow";
+import { formatCurrencyAmount, getQuoteApprovalPresentation } from "@/lib/governance-workflow";
 
 interface QuoteGuardrailSectionProps {
   discountPct: string;
@@ -23,6 +23,7 @@ export function QuoteGuardrailSection({
   onCalculate,
 }: QuoteGuardrailSectionProps) {
   const activeBaseCost = latestAssessment ? latestAssessment.estimated_base_cost : "5000.00";
+  const approvalPresentation = quoteDraft ? getQuoteApprovalPresentation(quoteDraft) : null;
 
   return (
     <section aria-labelledby="quote-guardrail-heading" className="sg-card">
@@ -30,15 +31,9 @@ export function QuoteGuardrailSection({
         <h2 id="quote-guardrail-heading" className="sg-card-title">
           3. Quote &amp; Margin Guardrail
         </h2>
-        {quoteDraft && (
-          <span
-            className={
-              quoteDraft.requires_approval
-                ? "sg-badge sg-badge-warning"
-                : "sg-badge sg-badge-success"
-            }
-          >
-            {quoteDraft.requires_approval ? "Approval Required" : "Within Guardrail"}
+        {approvalPresentation && (
+          <span className={`sg-badge sg-badge-${approvalPresentation.badgeTone}`}>
+            {approvalPresentation.badgeLabel}
           </span>
         )}
       </div>
@@ -108,7 +103,7 @@ export function QuoteGuardrailSection({
             </div>
             <div>
               <dt>Approval Gate</dt>
-              <dd>{quoteDraft.requires_approval ? "Escalation Required" : "Auto-Cleared"}</dd>
+              <dd>{approvalPresentation?.gateLabel}</dd>
             </div>
           </dl>
         </div>
