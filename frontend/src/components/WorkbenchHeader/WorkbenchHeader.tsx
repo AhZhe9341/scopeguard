@@ -3,7 +3,8 @@ import { UserProfile } from "@/lib/governance-api";
 
 interface WorkbenchHeaderProps {
   user: UserProfile;
-  opportunityCode: string;
+  activeOpportunityCode: string;
+  opportunityCodeInput: string;
   documentCount: number;
   latestRiskLevel: string | null;
   pendingApprovalCount: number;
@@ -15,7 +16,8 @@ interface WorkbenchHeaderProps {
 
 export function WorkbenchHeader({
   user,
-  opportunityCode,
+  activeOpportunityCode,
+  opportunityCodeInput,
   documentCount,
   latestRiskLevel,
   pendingApprovalCount,
@@ -49,7 +51,7 @@ export function WorkbenchHeader({
               id="opportunity-code"
               type="text"
               className="sg-input sg-mono"
-              value={opportunityCode}
+              value={opportunityCodeInput}
               onChange={(e) => onOpportunityCodeChange(e.target.value)}
               required
             />
@@ -71,7 +73,7 @@ export function WorkbenchHeader({
       <dl className="sg-kpi-grid sg-tabular">
         <div className="sg-kpi-item">
           <dt>Opportunity</dt>
-          <dd className="sg-mono">{opportunityCode}</dd>
+          <dd className="sg-mono">{activeOpportunityCode}</dd>
         </div>
         <div className="sg-kpi-item">
           <dt>Staged Documents</dt>

@@ -77,10 +77,12 @@ export function syncQuoteDraftWithApprovals(
     return null;
   }
 
+  const matchesQuoteSubject = (item: ApprovalItem) =>
+    item.subject_type.trim().toUpperCase() === "QUOTE" && item.subject_id === quoteDraft.id;
   const matchingApproval = quoteDraft.approval_id
     ? (approvals.find((item) => item.id === quoteDraft.approval_id) ??
-      approvals.find((item) => item.subject_id === quoteDraft.id))
-    : approvals.find((item) => item.subject_id === quoteDraft.id);
+      approvals.find(matchesQuoteSubject))
+    : approvals.find(matchesQuoteSubject);
 
   if (!matchingApproval) {
     return quoteDraft;
@@ -117,4 +119,20 @@ export function getQuoteApprovalPresentation(quoteDraft: QuoteDraft): QuoteAppro
     };
   }
   return { badgeLabel: "Within Guardrail", badgeTone: "success", gateLabel: "Auto-Cleared" };
+}
+
+export function resolveSessionCsrfToken(
+  serverToken: string | null | undefined,
+  storedToken: string | null | undefined,
+): string {
+  const fromServer = serverToken?.trim() ?? "";
+  if (fromServer) {
+    return fromServer;
+  }
+  return storedToken?.trim() ?? "";
+}
+
+export function normalizeOpportunityCode(rawCode: string, fallback: string): string {
+  const normalized = rawCode.trim().toUpperCase();
+  return normalized || fallback.trim().toUpperCase();
 }

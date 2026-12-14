@@ -4,6 +4,8 @@ import {
   formatCurrencyAmount,
   getQuoteApprovalPresentation,
   summarizeScopeRisk,
+  normalizeOpportunityCode,
+  resolveSessionCsrfToken,
   syncQuoteDraftWithApprovals,
 } from "../src/lib/governance-workflow";
 
@@ -123,5 +125,48 @@ describe("Quote guardrail approval synchronization", () => {
       badgeTone: "success",
       gateLabel: "Auto-Cleared",
     });
+  });
+});
+
+describe("Session recovery and opportunity context guards", () => {
+  it("prefers server-issued CSRF token over sessionStorage and trims whitespace", () => {
+    expect(resolveSessionCsrfToken("  server-csrf  ", "stored-csrf")).toBe("server-csrf");
+    expect(resolveSessionCsrfToken(null, "  stored-csrf  ")).toBe("stored-csrf");
+    expect(resolveSessionCsrfToken("   ", "")).toBe("");
+  });
+
+  it("normalizes opportunity codes and preserves fallback when input is blank", () => {
+    expect(normalizeOpportunityCode("  opp-2026-02  ", "OPP-2026-01")).toBe("OPP-2026-02");
+    expect(normalizeOpportunityCode("   ", "OPP-2026-01")).toBe("OPP-2026-01");
+  });
+
+  it("handles null quote drafts and ignores non-quote approvals on subject_id fallback", () => {
+    expect(syncQuoteDraftWithApprovals(null, [])).toBeNull();
+    const quote = {
+      id: "shared-id",
+      opportunity_code: "OPP-2026-01",
+      assessment_id: null,
+      currency: "USD",
+      base_cost_total: "5000.00",
+      discount_pct: "10.00",
+      quoted_total: "5625.00",
+      margin_pct: "11.11",
+      requires_approval: true,
+      approval_id: null,
+      status: "PENDING_APPROVAL",
+    };
+    const synced = syncQuoteDraftWithApprovals(quote, [
+      {
+        id: "appr-other",
+        opportunity_code: "OPP-2026-01",
+        subject_type: "SCOPE",
+        subject_id: "shared-id",
+        reason: "Scope escalation",
+        status: "APPROVED",
+        decision_comment: null,
+        decided_at: "2026-12-14T03:00:00Z",
+      },
+    ]);
+    expect(synced?.status).toBe("PENDING_APPROVAL");
   });
 });

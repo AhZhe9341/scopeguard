@@ -13,6 +13,7 @@ export interface UserProfile {
   full_name: string;
   roles: string[];
   preferred_locale: string;
+  csrf_token?: string | null;
 }
 
 export interface LoginResponse {

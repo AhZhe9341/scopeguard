@@ -23,6 +23,8 @@ import {
   buildDocumentDraftPayload,
   canApproveQuote,
   filterCapabilitiesByCategory,
+  normalizeOpportunityCode,
+  resolveSessionCsrfToken,
   syncQuoteDraftWithApprovals,
 } from "@/lib/governance-workflow";
 
@@ -38,7 +40,8 @@ export default function GovernanceWorkbenchPage() {
   const [csrfToken, setCsrfToken] = useState("");
   const [initializingSession, setInitializingSession] = useState(true);
 
-  const [opportunityCode, setOpportunityCode] = useState(INITIAL_OPPORTUNITY_CODE);
+  const [activeOpportunityCode, setActiveOpportunityCode] = useState(INITIAL_OPPORTUNITY_CODE);
+  const [opportunityCodeInput, setOpportunityCodeInput] = useState(INITIAL_OPPORTUNITY_CODE);
   const [categoryFilter, setCategoryFilter] = useState("");
   const [docTitle, setDocTitle] = useState("Customer RFP Requirement Brief");
   const [docFilename, setDocFilename] = useState("rfp-brief.md");
@@ -89,8 +92,17 @@ export default function GovernanceWorkbenchPage() {
       .getMe()
       .then(async (profile) => {
         if (!active) return;
+        const recoveredCsrf = resolveSessionCsrfToken(profile.csrf_token, loadCsrfToken());
+        if (!recoveredCsrf) {
+          clearCsrfToken();
+          setCsrfToken("");
+          setUser(null);
+          setErrorMessage("Session CSRF token unavailable. Please sign in again.");
+          return;
+        }
         setUser(profile);
-        setCsrfToken(loadCsrfToken());
+        setCsrfToken(recoveredCsrf);
+        saveCsrfToken(recoveredCsrf);
         await refreshOpportunityContext(INITIAL_OPPORTUNITY_CODE);
       })
       .catch(() => {
@@ -129,7 +141,7 @@ export default function GovernanceWorkbenchPage() {
       setCsrfToken(res.csrf_token);
       saveCsrfToken(res.csrf_token);
       setPassword("");
-      await refreshOpportunityContext(opportunityCode);
+      await refreshOpportunityContext(activeOpportunityCode);
       setStatusMessage(`Signed in as ${res.user.email}`);
     });
   }
@@ -151,10 +163,13 @@ export default function GovernanceWorkbenchPage() {
 
   async function handleLoadContext(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const targetCode = normalizeOpportunityCode(opportunityCodeInput, activeOpportunityCode);
+    setOpportunityCodeInput(targetCode);
     await runAction("Failed to load opportunity context", async () => {
-      await refreshOpportunityContext(opportunityCode);
+      await refreshOpportunityContext(targetCode);
+      setActiveOpportunityCode(targetCode);
       setQuoteDraft(null);
-      setStatusMessage(`Loaded context for ${opportunityCode}`);
+      setStatusMessage(`Loaded context for ${targetCode}`);
     });
   }
 
@@ -162,14 +177,14 @@ export default function GovernanceWorkbenchPage() {
     event.preventDefault();
     await runAction("Failed to upload document", async () => {
       const payload = buildDocumentDraftPayload({
-        opportunityCode,
+        opportunityCode: activeOpportunityCode,
         title: docTitle,
         filename: docFilename,
         mimeType: docMimeType,
         contentText: docContentText,
       });
       await api.createDocument(payload, csrfToken);
-      setDocuments(await api.listDocuments(opportunityCode));
+      setDocuments(await api.listDocuments(activeOpportunityCode));
       setStatusMessage(`Uploaded document ${payload.filename}`);
     });
   }
@@ -182,7 +197,7 @@ export default function GovernanceWorkbenchPage() {
         .filter(Boolean);
       const result = await api.evaluateScope(
         {
-          opportunity_code: opportunityCode,
+          opportunity_code: activeOpportunityCode,
           document_id: documents[0]?.id ?? latestAssessment?.document_id ?? null,
           requirements: reqs,
         },
@@ -197,7 +212,7 @@ export default function GovernanceWorkbenchPage() {
     await runAction("Failed to calculate quote", async () => {
       const draft = await api.calculateQuote(
         {
-          opportunity_code: opportunityCode,
+          opportunity_code: activeOpportunityCode,
           assessment_id: latestAssessment?.id ?? null,
           base_cost_total: latestAssessment ? latestAssessment.estimated_base_cost : "5000.00",
           discount_pct: discountPct,
@@ -207,7 +222,7 @@ export default function GovernanceWorkbenchPage() {
         csrfToken,
       );
       setQuoteDraft(draft);
-      setApprovals(await api.listApprovals(opportunityCode));
+      setApprovals(await api.listApprovals(activeOpportunityCode));
       setStatusMessage(
         draft.requires_approval
           ? "Quote created with approval required due to margin guardrail"
@@ -219,7 +234,7 @@ export default function GovernanceWorkbenchPage() {
   async function handleApprovalDecision(approvalId: string, decision: ApprovalDecision) {
     await runAction("Failed to decide approval", async () => {
       await api.decideApproval(approvalId, { decision }, csrfToken);
-      setApprovals(await api.listApprovals(opportunityCode));
+      setApprovals(await api.listApprovals(activeOpportunityCode));
       setStatusMessage(`Approval marked as ${decision}`);
     });
   }
@@ -277,12 +292,13 @@ export default function GovernanceWorkbenchPage() {
         <div className="sg-stack">
           <WorkbenchHeader
             user={user}
-            opportunityCode={opportunityCode}
+            activeOpportunityCode={activeOpportunityCode}
+            opportunityCodeInput={opportunityCodeInput}
             documentCount={documents.length}
             latestRiskLevel={latestAssessment?.risk_level ?? null}
             pendingApprovalCount={pendingApprovalCount}
             busy={busy}
-            onOpportunityCodeChange={setOpportunityCode}
+            onOpportunityCodeChange={setOpportunityCodeInput}
             onLoadContext={handleLoadContext}
             onLogout={handleLogout}
           />
@@ -290,7 +306,7 @@ export default function GovernanceWorkbenchPage() {
           <div className="sg-workspace">
             <div className="sg-col">
               <DocumentIngestionSection
-                opportunityCode={opportunityCode}
+                opportunityCode={activeOpportunityCode}
                 docTitle={docTitle}
                 docFilename={docFilename}
                 docMimeType={docMimeType}
