@@ -17,7 +17,7 @@ from app.modules.identity_auth.rate_limiter import (
     build_login_bucket_keys,
     consume_rate_limit_bucket,
 )
-from app.modules.identity_auth.security import hash_token
+from app.modules.identity_auth.security import derive_csrf_token, hash_token, verify_csrf_token
 from app.modules.identity_auth.service import (
     authenticate_user,
     logout_session,
@@ -40,6 +40,10 @@ class UserProfileResponse(BaseModel):
     full_name: str
     roles: list[str]
     preferred_locale: str
+
+
+class CurrentUserResponse(UserProfileResponse):
+    csrf_token: str | None = None
 
 
 class LoginResponse(BaseModel):
@@ -176,6 +180,17 @@ async def logout(
     return LogoutResponse()
 
 
-@router.get("/me", response_model=UserProfileResponse)
-async def me(user: User = Depends(get_current_user)) -> UserProfileResponse:
-    return UserProfileResponse.model_validate(user)
+@router.get("/me", response_model=CurrentUserResponse)
+async def me(
+    request: Request,
+    auth: tuple[User, UserSession] = Depends(get_current_auth),
+    settings: Settings = Depends(get_settings),
+) -> CurrentUserResponse:
+    user, db_session = auth
+    raw_token = request.cookies.get(settings.session_cookie_name)
+    csrf_token: str | None = None
+    if raw_token:
+        candidate = derive_csrf_token(raw_token)
+        if verify_csrf_token(candidate, db_session.csrf_token_hash):
+            csrf_token = candidate
+    return CurrentUserResponse.model_validate(user).model_copy(update={"csrf_token": csrf_token})

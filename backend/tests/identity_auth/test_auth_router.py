@@ -124,7 +124,16 @@ async def test_login_persists_across_real_get_db_session_on_sqlite_file(
         ) as follow_client:
             me_resp = await follow_client.get("/api/auth/me")
             assert me_resp.status_code == 200
-            assert me_resp.json()["email"] == "ops@example.com"
+            me_data = me_resp.json()
+            assert me_data["email"] == "ops@example.com"
+            recovered_csrf = me_data.get("csrf_token")
+            assert recovered_csrf
+
+            logout_resp = await follow_client.post(
+                "/api/auth/logout",
+                headers={"X-CSRF-Token": recovered_csrf},
+            )
+            assert logout_resp.status_code == 200
     finally:
         if db_module._default_engine is not None:
             await db_module._default_engine.dispose()

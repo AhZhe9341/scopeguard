@@ -10,6 +10,7 @@ from app.core.errors import AppError
 from app.modules.identity_auth.models import User, UserSession
 from app.modules.identity_auth.security import (
     DUMMY_PASSWORD_HASH,
+    derive_csrf_token,
     generate_opaque_token,
     hash_token,
     verify_password_async,
@@ -56,7 +57,7 @@ async def authenticate_user(
 
     current_time = _as_utc(now or datetime.now(UTC))
     raw_session_token = generate_opaque_token(32)
-    raw_csrf_token = generate_opaque_token(24)
+    raw_csrf_token = derive_csrf_token(raw_session_token)
 
     db_session = UserSession(
         user_id=user.id,

@@ -53,6 +53,14 @@ def hash_token(raw_token: str) -> str:
     return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
 
 
+def derive_csrf_token(raw_session_token: str) -> str:
+    return hmac.new(
+        raw_session_token.encode("utf-8"),
+        b"scopeguard:csrf:v1",
+        hashlib.sha256,
+    ).hexdigest()
+
+
 def verify_csrf_token(submitted_token: str, expected_token_hash: str) -> bool:
     if not submitted_token or not expected_token_hash:
         return False
