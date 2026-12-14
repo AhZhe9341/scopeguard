@@ -187,6 +187,7 @@ async def create_document(
     response.status_code = status_code
     return DocumentResponse.model_validate(body)
 
+
 @router.delete(
     "/{document_id}",
     status_code=204,

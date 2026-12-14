@@ -177,8 +177,6 @@ class S3ObjectStore:
             )
         return resp.content
 
-
-
     async def delete(self, key: str) -> None:
         canonical_uri, url = self._object_uri(key)
         payload_hash = hashlib.sha256(b"").hexdigest()
