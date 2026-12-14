@@ -15,6 +15,8 @@ class ObjectStore(Protocol):
 
     async def get(self, key: str) -> bytes: ...
 
+    async def delete(self, key: str) -> None: ...
+
 
 class InMemoryObjectStore:
     """In-memory object store for unit tests and local dry runs."""
@@ -30,6 +32,9 @@ class InMemoryObjectStore:
         if key not in self._blobs:
             raise KeyError(f"Object not found: {key}")
         return bytes(self._blobs[key])
+
+    async def delete(self, key: str) -> None:
+        self._blobs.pop(key, None)
 
 
 _DEFAULT_MEMORY_STORE = InMemoryObjectStore()
@@ -171,6 +176,27 @@ class S3ObjectStore:
                 status_code=502,
             )
         return resp.content
+
+
+
+    async def delete(self, key: str) -> None:
+        canonical_uri, url = self._object_uri(key)
+        payload_hash = hashlib.sha256(b"").hexdigest()
+        headers = self._build_signed_headers(
+            method="DELETE",
+            canonical_uri=canonical_uri,
+            payload_hash=payload_hash,
+        )
+        async with httpx.AsyncClient(
+            timeout=self._timeout_seconds, transport=self._transport
+        ) as client:
+            resp = await client.delete(url, headers=headers)
+        if resp.status_code not in {200, 204, 404}:
+            raise AppError(
+                code="STORAGE_DELETE_FAILED",
+                message=f"Object storage delete failed with status {resp.status_code}.",
+                status_code=502,
+            )
 
 
 def build_object_store(settings: Settings) -> ObjectStore:

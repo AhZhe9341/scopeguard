@@ -137,6 +137,7 @@ export interface GovernanceApiClient {
   listDocuments(opportunityCode: string): Promise<DocumentItem[]>;
   createDocument(input: CreateDocumentInput, csrfToken: string, idempotencyKey?: string): Promise<DocumentItem>;
   getDocumentDownloadUrl(documentId: string): string;
+  deleteDocument(documentId: string, csrfToken: string): Promise<void>;
   getLatestScopeAssessment(opportunityCode: string): Promise<ScopeAssessment>;
   evaluateScope(input: EvaluateScopeInput, csrfToken: string, idempotencyKey?: string): Promise<ScopeAssessment>;
   calculateQuote(input: CalculateQuoteInput, csrfToken: string, idempotencyKey?: string): Promise<QuoteDraft>;
@@ -278,6 +279,23 @@ export function createGovernanceApiClient(
       );
     },
 
+    async deleteDocument(documentId, csrfToken) {
+      const url = joinUrl(baseUrl, `/api/documents/${encodeURIComponent(documentId)}`);
+      const resp = await fetch(url, {
+        method: "DELETE",
+        credentials: "include",
+        headers: buildCsrfHeaders({ csrfToken }),
+      });
+      if (!resp.ok) {
+        let payload: unknown = null;
+        try {
+          payload = await resp.json();
+        } catch {
+          payload = null;
+        }
+        throw new Error(extractApiErrorMessage(payload, "Failed to remove document"));
+      }
+    },
     getDocumentDownloadUrl(documentId) {
       return joinUrl(baseUrl, `/api/documents/${encodeURIComponent(documentId)}/download`);
     },

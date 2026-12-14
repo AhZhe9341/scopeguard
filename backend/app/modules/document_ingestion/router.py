@@ -186,3 +186,41 @@ async def create_document(
     )
     response.status_code = status_code
     return DocumentResponse.model_validate(body)
+
+@router.delete(
+    "/{document_id}",
+    status_code=204,
+    dependencies=[Depends(require_csrf)],
+)
+async def delete_document(
+    document_id: uuid.UUID,
+    session: AsyncSession = Depends(get_db_session),
+    store: ObjectStore = Depends(get_object_store),
+    user: User = Depends(require_roles("PRESALES", "SALES_LEAD", "DELIVERY_LEAD", "ADMIN")),
+) -> Response:
+    doc = await get_document_for_user(session, document_id=document_id)
+    if doc is None:
+        raise AppError(
+            code="DOCUMENT_NOT_FOUND",
+            message="Document not found.",
+            status_code=404,
+        )
+
+    storage_key = doc.storage_key
+    await record_audit_log(
+        session,
+        module="document_ingestion",
+        entity_type="ingestion_document",
+        entity_id=str(doc.id),
+        action="DOCUMENT_DELETED",
+        actor_user_id=user.id,
+        before_state={
+            "opportunity_code": doc.opportunity_code,
+            "filename": doc.filename,
+            "sha256_hex": doc.sha256_hex,
+        },
+    )
+    await session.delete(doc)
+    await session.flush()
+    await store.delete(storage_key)
+    return Response(status_code=204)
