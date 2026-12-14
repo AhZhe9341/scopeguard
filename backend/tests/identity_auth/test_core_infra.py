@@ -116,3 +116,20 @@ async def test_cors_preflight_enforces_origin_and_header_allowlists() -> None:
             },
         )
         assert disallowed_origin.headers.get("access-control-allow-origin") is None
+
+
+@pytest.mark.parametrize(
+    "invalid_origin",
+    [
+        "https://app.example.com/workbench",
+        "https://app.example.com?foo=bar",
+        "https://app.example.com#section",
+        "https://user:pass@app.example.com",
+    ],
+)
+def test_cors_rejects_origins_with_path_query_or_credentials(invalid_origin: str) -> None:
+    with pytest.raises(ValueError, match="origin"):
+        Settings(
+            database_url="sqlite+aiosqlite:///./test.db",
+            cors_allowed_origins=invalid_origin,
+        )

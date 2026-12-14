@@ -68,7 +68,16 @@ class Settings(BaseSettings):
                     "CORS_ALLOWED_ORIGINS cannot contain wildcard '*' when credentials are enabled."
                 )
             parsed = urlparse(origin)
-            if parsed.scheme not in {"https", "http"} or not parsed.hostname:
+            if (
+                parsed.scheme not in {"https", "http"}
+                or not parsed.hostname
+                or parsed.username is not None
+                or parsed.password is not None
+                or parsed.path not in {"", "/"}
+                or parsed.params
+                or parsed.query
+                or parsed.fragment
+            ):
                 raise ValueError(
                     f"CORS_ALLOWED_ORIGINS entry '{origin}' must be a valid HTTP(S) origin."
                 )
@@ -76,11 +85,7 @@ class Settings(BaseSettings):
         return ",".join(origins)
 
     def cors_origin_list(self) -> list[str]:
-        return [
-            origin.strip().rstrip("/")
-            for origin in self.cors_allowed_origins.split(",")
-            if origin.strip()
-        ]
+        return [origin for origin in self.cors_allowed_origins.split(",") if origin]
 
     def allowed_zdr_host_set(self) -> set[str]:
         return {
