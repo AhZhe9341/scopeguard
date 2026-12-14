@@ -117,6 +117,8 @@ export interface WorkbenchMessages {
     submitIdle: string;
     submitBusy: string;
     stagedHeading: string;
+    itemEntryLabel: (index: number) => string;
+    itemTitleLine: (title: string) => string;
     emptyState: (code: string) => string;
     download: string;
     fileLoadedStatus: (filename: string) => string;
@@ -150,6 +152,7 @@ export interface WorkbenchMessages {
     baseCostFromScope: string;
     baseCostDefault: string;
     baseCostPrefix: string;
+    pricingRuleNote: string;
     missingScopeCallout: string;
     jumpToScope: string;
     discountLabel: string;
@@ -278,6 +281,8 @@ const ZH_MESSAGES: WorkbenchMessages = {
     submitIdle: "暂存并上传文档",
     submitBusy: "正在上传...",
     stagedHeading: "已暂存文档列表",
+    itemEntryLabel: (index) => `记录 #${index}`,
+    itemTitleLine: (title) => `标题：${title}`,
     emptyState: (code) => `商机 ${code} 暂未上传文档，请先在上方选择文件或填入示例。`,
     download: "下载",
     fileLoadedStatus: (filename) => `已读取本地文件 ${filename}，确认无误后点击上传。`,
@@ -312,6 +317,8 @@ const ZH_MESSAGES: WorkbenchMessages = {
     baseCostFromScope: "来自第 2 步范围评估",
     baseCostDefault: "未评估默认基准价",
     baseCostPrefix: "当前计算基准成本：",
+    pricingRuleNote:
+      "计算说明：系统先按折扣折算报价与预计毛利；若预计毛利低于目标红线，会自动推送至右侧第 4 步审批队列。",
     missingScopeCallout:
       "当前商机尚未执行第 2 步范围评估，试算将暂用默认基准价 $5,000.00。建议先评估范围以获得准确成本。",
     jumpToScope: "先去第 2 步评估",
@@ -458,6 +465,8 @@ const EN_MESSAGES: WorkbenchMessages = {
     submitIdle: "Stage & Upload Document",
     submitBusy: "Uploading...",
     stagedHeading: "Staged Documents",
+    itemEntryLabel: (index) => `Entry #${index}`,
+    itemTitleLine: (title) => `Title: ${title}`,
     emptyState: (code) => `No documents uploaded for ${code} yet. Choose a file or load a sample above.`,
     download: "Download",
     fileLoadedStatus: (filename) => `Loaded ${filename}. Review and click Stage & Upload.`,
@@ -492,6 +501,8 @@ const EN_MESSAGES: WorkbenchMessages = {
     baseCostFromScope: "from latest scope evaluation",
     baseCostDefault: "default fallback baseline",
     baseCostPrefix: "Base cost input: ",
+    pricingRuleNote:
+      "How it works: Discount and base cost determine quoted total and projected margin; margins below target automatically route to Step 4 approvals.",
     missingScopeCallout:
       "Scope has not been evaluated yet, so quoting will use the default $5,000.00 baseline. Run Step 2 first for an accurate cost.",
     jumpToScope: "Go to Step 2",

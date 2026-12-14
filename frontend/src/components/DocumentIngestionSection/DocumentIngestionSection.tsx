@@ -239,22 +239,37 @@ export function DocumentIngestionSection({
         </p>
       ) : (
         <ul className="sg-list">
-          {documents.map((doc) => (
-            <li key={doc.id} className="sg-list-item">
-              <div className="sg-item-row">
-                <div>
-                  <span className="sg-item-title sg-mono">{doc.filename}</span>
-                  <div className="sg-item-meta sg-tabular">{formatBytes(doc.byte_size)}</div>
+          {documents.map((doc, index) => {
+            const trimmedTitle = doc.title?.trim() ?? "";
+            const showTitle = trimmedTitle.length > 0 && trimmedTitle !== doc.filename;
+            return (
+              <li key={doc.id} className="sg-list-item">
+                <div className="sg-item-row">
+                  <div>
+                    <div className="sg-item-title-row">
+                      <span className="sg-item-title sg-mono">{doc.filename}</span>
+                      <span className="sg-item-seq sg-tabular">
+                        {messages.itemEntryLabel(index + 1)}
+                      </span>
+                    </div>
+                    {showTitle && (
+                      <div className="sg-item-meta">{messages.itemTitleLine(trimmedTitle)}</div>
+                    )}
+                    <div className="sg-item-meta sg-tabular">{formatBytes(doc.byte_size)}</div>
+                  </div>
+                  <div className="sg-actions">
+                    <span className="sg-badge">{doc.status}</span>
+                    <a
+                      href={getDownloadUrl(doc.id)}
+                      className="sg-btn sg-btn-secondary sg-btn-sm"
+                    >
+                      {messages.download}
+                    </a>
+                  </div>
                 </div>
-                <div className="sg-actions">
-                  <span className="sg-badge">{doc.status}</span>
-                  <a href={getDownloadUrl(doc.id)} className="sg-btn sg-btn-secondary sg-btn-sm">
-                    {messages.download}
-                  </a>
-                </div>
-              </div>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>

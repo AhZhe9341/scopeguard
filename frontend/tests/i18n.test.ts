@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { StorageLike } from "../src/lib/csrf-storage";
-import { loadLocalePreference, resolveInitialLocale, saveLocalePreference } from "../src/lib/i18n";
+import { loadLocalePreference, resolveInitialLocale, saveLocalePreference ,
+  getMessages
+} from "../src/lib/i18n";
 
 function createMemoryStorage(): StorageLike {
   const store = new Map<string, string>();
@@ -29,5 +31,20 @@ describe("Workbench i18n locale resolution", () => {
     expect(loadLocalePreference(storage)).toBeNull();
     saveLocalePreference("en-US", storage);
     expect(loadLocalePreference(storage)).toBe("en-US");
+  });
+});
+
+describe("Workbench localized helpers", () => {
+  it("formats staged document labels and includes pricing explanation in zh-CN and en-US", () => {
+    const zh = getMessages("zh-CN");
+    const en = getMessages("en-US");
+
+    expect(zh.documents.itemEntryLabel(2)).toContain("2");
+    expect(zh.documents.itemTitleLine("SSO 需求")).toContain("SSO 需求");
+    expect(zh.quote.pricingRuleNote).toContain("目标红线");
+
+    expect(en.documents.itemEntryLabel(2)).toContain("2");
+    expect(en.documents.itemTitleLine("SSO Brief")).toContain("SSO Brief");
+    expect(en.quote.pricingRuleNote).toContain("Step 4");
   });
 });

@@ -66,11 +66,12 @@ export function QuoteGuardrailSection({
         )}
       </div>
 
-      <p className="sg-hint sg-tabular sg-mb-3">
+      <p className="sg-hint sg-tabular sg-mb-1">
         {messages.baseCostPrefix}
         <strong>{formatCurrencyAmount(activeBaseCost, "USD")}</strong>{" "}
         ({latestAssessment ? messages.baseCostFromScope : messages.baseCostDefault})
       </p>
+      <p className="sg-hint sg-mb-3">{messages.pricingRuleNote}</p>
 
       {!latestAssessment && (
         <div role="note" className="sg-callout sg-callout-warning sg-mb-3">
