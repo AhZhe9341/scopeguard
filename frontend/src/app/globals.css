@@ -1284,3 +1284,51 @@ textarea {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+
+/* === Password Visibility Toggle === */
+.sg-password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.sg-password-input {
+  padding-right: 2.75rem;
+}
+
+.sg-password-input::-ms-reveal,
+.sg-password-input::-ms-clear {
+  display: none;
+}
+
+.sg-password-toggle {
+  position: absolute;
+  right: 0.375rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color 140ms ease, background-color 140ms ease;
+}
+
+.sg-password-toggle:hover:not(:disabled) {
+  color: var(--text-primary);
+  background-color: var(--bg-subtle);
+}
+
+.sg-password-toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.sg-password-toggle:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

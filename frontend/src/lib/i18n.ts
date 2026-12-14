@@ -65,6 +65,8 @@ export interface WorkbenchMessages {
     intro: string;
     emailLabel: string;
     passwordLabel: string;
+    showPassword: string;
+    hidePassword: string;
     submitIdle: string;
     submitBusy: string;
     sessionCsrfMissing: string;
@@ -223,6 +225,8 @@ const ZH_MESSAGES: WorkbenchMessages = {
     intro: "请使用 ScopeGuard 账号登录；本地体验可使用 .env.local 中配置的管理员账号。",
     emailLabel: "工作邮箱",
     passwordLabel: "密码",
+    showPassword: "显示密码",
+    hidePassword: "隐藏密码",
     submitIdle: "登录",
     submitBusy: "正在登录...",
     sessionCsrfMissing: "会话安全令牌不可用，请重新登录。",
@@ -412,6 +416,8 @@ const EN_MESSAGES: WorkbenchMessages = {
     intro: "Sign in with your ScopeGuard account to manage scope, quotes, and approvals.",
     emailLabel: "Email",
     passwordLabel: "Password",
+    showPassword: "Show password",
+    hidePassword: "Hide password",
     submitIdle: "Sign In",
     submitBusy: "Signing in...",
     sessionCsrfMissing: "Session CSRF token unavailable. Please sign in again.",
