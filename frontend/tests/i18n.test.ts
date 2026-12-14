@@ -40,11 +40,31 @@ describe("Workbench localized helpers", () => {
     const en = getMessages("en-US");
 
     expect(zh.documents.itemEntryLabel(2)).toContain("2");
+    expect(zh.documents.stagedNote).toContain("商机");
     expect(zh.documents.itemTitleLine("SSO 需求")).toContain("SSO 需求");
     expect(zh.quote.pricingRuleNote).toContain("目标红线");
 
     expect(en.documents.itemEntryLabel(2)).toContain("2");
+    expect(en.documents.stagedNote).toContain("opportunity");
     expect(en.documents.itemTitleLine("SSO Brief")).toContain("SSO Brief");
     expect(en.quote.pricingRuleNote).toContain("Step 4");
+  });
+
+  it("provides document removal labels and status messages in both locales", () => {
+    const zh = getMessages("zh-CN");
+    const en = getMessages("en-US");
+    expect(zh.documents.removeLabel).toBe("移除");
+    expect(zh.documents.removedStatus("rfp.md")).toContain("rfp.md");
+    expect(en.documents.removeLabel).toBe("Remove");
+    expect(en.documents.removedStatus("rfp.md")).toContain("rfp.md");
+  });
+
+  it("documents direct removal in stagedNote for both locales", () => {
+    const zh = getMessages("zh-CN");
+    const en = getMessages("en-US");
+    expect(zh.documents.stagedNote).toContain("移除");
+    expect(zh.documents.stagedNote).not.toContain("切换新的商机编号");
+    expect(en.documents.stagedNote).toContain("Remove");
+    expect(en.documents.stagedNote).not.toContain("switch to a new opportunity code");
   });
 });

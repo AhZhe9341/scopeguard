@@ -11,6 +11,7 @@ interface DocumentIngestionSectionProps {
   docContentText: string;
   documents: DocumentItem[];
   uploading: boolean;
+  removingDocId: string | null;
   anyBusy: boolean;
   recommended: boolean;
   messages: WorkbenchMessages["documents"];
@@ -27,6 +28,7 @@ interface DocumentIngestionSectionProps {
   onLocalFileError: (message: string) => void;
   onFillSample: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  onRemoveDocument: (doc: DocumentItem) => void;
   getDownloadUrl: (docId: string) => string;
 }
 
@@ -49,6 +51,7 @@ export function DocumentIngestionSection({
   docContentText,
   documents,
   uploading,
+  removingDocId,
   anyBusy,
   recommended,
   messages,
@@ -60,6 +63,7 @@ export function DocumentIngestionSection({
   onLocalFileError,
   onFillSample,
   onSubmit,
+  onRemoveDocument,
   getDownloadUrl,
 }: DocumentIngestionSectionProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -233,6 +237,7 @@ export function DocumentIngestionSection({
       <hr className="sg-divider" />
 
       <h3 className="sg-section-subtitle">{messages.stagedHeading}</h3>
+      <p className="sg-hint sg-mb-3">{messages.stagedNote}</p>
       {documents.length === 0 ? (
         <p role="status" className="sg-empty">
           {messages.emptyState(opportunityCode)}
@@ -265,6 +270,14 @@ export function DocumentIngestionSection({
                     >
                       {messages.download}
                     </a>
+                    <button
+                      type="button"
+                      disabled={anyBusy}
+                      onClick={() => onRemoveDocument(doc)}
+                      className="sg-btn sg-btn-danger-subtle sg-btn-sm"
+                    >
+                      {removingDocId === doc.id ? messages.removingLabel : messages.removeLabel}
+                    </button>
                   </div>
                 </div>
               </li>

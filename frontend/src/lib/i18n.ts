@@ -117,10 +117,13 @@ export interface WorkbenchMessages {
     submitIdle: string;
     submitBusy: string;
     stagedHeading: string;
+    stagedNote: string;
     itemEntryLabel: (index: number) => string;
     itemTitleLine: (title: string) => string;
     emptyState: (code: string) => string;
     download: string;
+    removeLabel: string;
+    removingLabel: string;
     fileLoadedStatus: (filename: string) => string;
     fileReadError: string;
     sampleTitle: string;
@@ -128,7 +131,9 @@ export interface WorkbenchMessages {
     sampleContent: string;
     sampleLoadedStatus: string;
     uploadedStatus: (filename: string) => string;
+    removedStatus: (filename: string) => string;
     uploadFailed: string;
+    removeFailed: string;
   };
   scope: {
     heading: string;
@@ -281,10 +286,15 @@ const ZH_MESSAGES: WorkbenchMessages = {
     submitIdle: "暂存并上传文档",
     submitBusy: "正在上传...",
     stagedHeading: "已暂存文档列表",
+    stagedNote: "历史记录会随商机保留；如误传文件，可直接点击右侧「移除」删除，或重新上传替代。",
     itemEntryLabel: (index) => `记录 #${index}`,
     itemTitleLine: (title) => `标题：${title}`,
     emptyState: (code) => `商机 ${code} 暂未上传文档，请先在上方选择文件或填入示例。`,
     download: "下载",
+    removeLabel: "移除",
+    removingLabel: "移除中…",
+    removedStatus: (filename) => `已移除文档 ${filename}。`,
+    removeFailed: "移除文档失败",
     fileLoadedStatus: (filename) => `已读取本地文件 ${filename}，确认无误后点击上传。`,
     fileReadError: "读取本地文件失败，请确认文件为可读文本格式。",
     sampleTitle: "金融客户企业级 SSO 与审计需求说明",
@@ -465,10 +475,15 @@ const EN_MESSAGES: WorkbenchMessages = {
     submitIdle: "Stage & Upload Document",
     submitBusy: "Uploading...",
     stagedHeading: "Staged Documents",
+    stagedNote: "Records stay saved per opportunity; if you upload the wrong file, click Remove directly or upload a replacement.",
     itemEntryLabel: (index) => `Entry #${index}`,
     itemTitleLine: (title) => `Title: ${title}`,
     emptyState: (code) => `No documents uploaded for ${code} yet. Choose a file or load a sample above.`,
     download: "Download",
+    removeLabel: "Remove",
+    removingLabel: "Removing…",
+    removedStatus: (filename) => `Removed document ${filename}.`,
+    removeFailed: "Failed to remove document",
     fileLoadedStatus: (filename) => `Loaded ${filename}. Review and click Stage & Upload.`,
     fileReadError: "Could not read local file. Make sure it is a plain-text document.",
     sampleTitle: "Enterprise SSO & Audit Compliance RFP",

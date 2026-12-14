@@ -264,6 +264,14 @@ export default function GovernanceWorkbenchPage() {
     });
   }
 
+  async function handleRemoveDocument(doc: DocumentItem) {
+    await runAction(`remove-doc:${doc.id}`, messages.documents.removeFailed, async () => {
+      await api.deleteDocument(doc.id, csrfToken);
+      setDocuments(await api.listDocuments(activeOpportunityCode));
+      setStatusMessage(messages.documents.removedStatus(doc.filename));
+    });
+  }
+
   function handleFillSampleRequirements() {
     setRequirementsText(messages.scope.sampleRequirements);
   }
@@ -337,15 +345,20 @@ export default function GovernanceWorkbenchPage() {
     activeAction && activeAction.startsWith("approval:")
       ? activeAction.slice("approval:".length)
       : null;
+  const removingDocId =
+    activeAction && activeAction.startsWith("remove-doc:")
+      ? activeAction.slice("remove-doc:".length)
+      : null;
+
+  const isAuthView = !initializingSession && !user;
 
   return (
-    <main aria-busy={anyBusy || initializingSession} className="sg-shell">
-      <header className="sg-topbar">
-        <div className="sg-topbar-row">
-          <div className="sg-topbar-copy">
-            <h1 className="sg-title">{messages.topbar.title}</h1>
-            <p className="sg-subtitle">{messages.topbar.subtitle}</p>
-          </div>
+    <main
+      aria-busy={anyBusy || initializingSession}
+      className={isAuthView ? "sg-shell sg-shell-auth" : "sg-shell"}
+    >
+      {isAuthView ? (
+        <div className="sg-auth-topbar">
           <div className="sg-lang-switch" role="group" aria-label={messages.topbar.languageLabel}>
             <button
               type="button"
@@ -365,7 +378,37 @@ export default function GovernanceWorkbenchPage() {
             </button>
           </div>
         </div>
-      </header>
+      ) : (
+        <header className="sg-topbar">
+          <div className="sg-topbar-row">
+            <div className="sg-topbar-brand">
+              <span className="sg-topbar-mark" aria-hidden="true">SG</span>
+              <div className="sg-topbar-copy">
+                <h1 className="sg-title">{messages.topbar.title}</h1>
+                <p className="sg-subtitle">{messages.topbar.subtitle}</p>
+              </div>
+            </div>
+            <div className="sg-lang-switch" role="group" aria-label={messages.topbar.languageLabel}>
+              <button
+                type="button"
+                aria-pressed={locale === "zh-CN"}
+                onClick={() => handleLocaleChange("zh-CN")}
+                className={locale === "zh-CN" ? "sg-lang-btn sg-lang-btn-active" : "sg-lang-btn"}
+              >
+                中文
+              </button>
+              <button
+                type="button"
+                aria-pressed={locale === "en-US"}
+                onClick={() => handleLocaleChange("en-US")}
+                className={locale === "en-US" ? "sg-lang-btn sg-lang-btn-active" : "sg-lang-btn"}
+              >
+                EN
+              </button>
+            </div>
+          </div>
+        </header>
+      )}
 
       <ToastBanner
         statusMessage={statusMessage}
@@ -386,15 +429,22 @@ export default function GovernanceWorkbenchPage() {
           <div className="sg-skeleton sg-skeleton-tall" />
         </div>
       ) : !user ? (
-        <SignInPanel
-          email={email}
-          password={password}
-          submitting={activeAction === "login"}
-          messages={messages.auth}
-          onEmailChange={setEmail}
-          onPasswordChange={setPassword}
-          onSubmit={handleLogin}
-        />
+        <div className="sg-auth-stage">
+          <div className="sg-auth-brand">
+            <span className="sg-auth-mark" aria-hidden="true">SG</span>
+            <h1 className="sg-auth-title">{messages.topbar.title}</h1>
+            <p className="sg-auth-subtitle">{messages.topbar.subtitle}</p>
+          </div>
+          <SignInPanel
+            email={email}
+            password={password}
+            submitting={activeAction === "login"}
+            messages={messages.auth}
+            onEmailChange={setEmail}
+            onPasswordChange={setPassword}
+            onSubmit={handleLogin}
+          />
+        </div>
       ) : (
         <div className="sg-stack">
           <WorkbenchHeader
@@ -430,6 +480,7 @@ export default function GovernanceWorkbenchPage() {
                 docContentText={docContentText}
                 documents={documents}
                 uploading={activeAction === "upload"}
+                removingDocId={removingDocId}
                 anyBusy={anyBusy}
                 recommended={workflowProgress.recommendedStep === "documents"}
                 messages={messages.documents}
@@ -441,6 +492,7 @@ export default function GovernanceWorkbenchPage() {
                 onLocalFileError={(msg) => setErrorMessage(msg)}
                 onFillSample={handleFillSampleDocument}
                 onSubmit={handleUploadDocument}
+                onRemoveDocument={handleRemoveDocument}
                 getDownloadUrl={(docId) => api.getDocumentDownloadUrl(docId)}
               />
 
