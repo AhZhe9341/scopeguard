@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.pool import NullPool
 from sqlalchemy.sql.expression import FunctionElement
 from sqlalchemy.types import TypeEngine
 
@@ -40,7 +41,12 @@ def utc_timestamp_default() -> FunctionElement[Any]:
 
 
 def build_engine(database_url: str | None = None) -> AsyncEngine:
-    url = database_url or get_settings().database_url
+    settings = get_settings()
+    url = database_url or settings.database_url
+    if url.startswith("sqlite"):
+        return create_async_engine(url, pool_pre_ping=True)
+    if settings.app_env == "test":
+        return create_async_engine(url, poolclass=NullPool)
     return create_async_engine(
         url,
         pool_pre_ping=True,
@@ -67,6 +73,15 @@ def get_session_factory() -> async_sessionmaker[AsyncSession]:
         _default_engine = build_engine()
         _default_session_factory = build_session_factory(_default_engine)
     return _default_session_factory
+
+
+async def dispose_default_engine() -> None:
+    global _default_engine, _default_session_factory
+    engine = _default_engine
+    _default_engine = None
+    _default_session_factory = None
+    if engine is not None:
+        await engine.dispose()
 
 
 async def get_db_session() -> AsyncGenerator[AsyncSession, None]:
