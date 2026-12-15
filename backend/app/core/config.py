@@ -103,9 +103,10 @@ class Settings(BaseSettings):
                 "S3_ACCESS_KEY and S3_SECRET_KEY must be set when OBJECT_STORE_BACKEND=s3."
             )
 
+        if self.app_env in {"staging", "production"} and not self.session_cookie_secure:
+            raise ValueError(f"SESSION_COOKIE_SECURE must be true in {self.app_env}.")
+
         if self.app_env == "production":
-            if not self.session_cookie_secure:
-                raise ValueError("SESSION_COOKIE_SECURE must be true in production.")
             if not self.llm_api_key.strip() or self.llm_api_key == "change-me-in-env":
                 raise ValueError("LLM_API_KEY must be explicitly set in production.")
             allowed_hosts = self.allowed_zdr_host_set()
