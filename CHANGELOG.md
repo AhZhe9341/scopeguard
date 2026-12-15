@@ -2,6 +2,25 @@
 
 All notable changes to ScopeGuard are documented in this file.
 
+## [1.2.0] - 2026-12-15
+
+### Added
+- Document removal workflow (`DELETE /api/documents/{document_id}`) with CSRF protection, RBAC enforcement, audit logging, and one-click removal in the workbench.
+- Layered liveness and readiness health probes (`/health/live`, `/health/ready`) and `X-Request-ID` tracing headers across all HTTP responses.
+- Accessible password visibility toggle on the Sign-In panel with localized `zh-CN` / `en-US` ARIA labels and server-rendered React component tests.
+- Local developer tooling: `.gitattributes` (LF normalization), `scripts/verify.ps1` (full local CI gate mirror), and `scripts/dev.ps1` (one-click SQLite backend + frontend launcher).
+
+### Changed
+- Upgraded the governance workbench UI to an Apple macOS/iCloud light design system with clearer active locale indicators, staged document summaries, and pricing explanations.
+- Upgraded GitHub Actions workflow pins to Node 24-native versions, eliminating Node.js 20 deprecation warnings and legacy cache service errors in CI.
+
+### Security
+- Extended `SESSION_COOKIE_SECURE=true` startup validation to `staging` environments alongside `production`, and added regression tests verifying transactional DB rollback when object storage deletion fails.
+
+### Fixed
+- Added Next.js `/api/:path*` proxy rewrites (`next.config.ts`) so local browser authentication and API calls stay same-origin without 404 errors.
+- Switched test-mode database engines to `NullPool` and auto-disposed per-test `AsyncEngine` instances, eliminating `Event loop is closed` teardown errors in CI.
+
 ## [1.1.0] - 2026-12-14
 
 ### Added
