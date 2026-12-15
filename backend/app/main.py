@@ -1,11 +1,15 @@
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+import uuid
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager, suppress
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.core.database import get_session_factory
+from app.core.database import get_db_session, get_session_factory
 from app.core.errors import register_exception_handlers
 from app.core.mailer import ConsoleMemoryEmailSender, EmailSender, SmtpEmailSender
 from app.modules.approval_workflow.router import router as approval_router
@@ -46,8 +50,22 @@ def create_app() -> FastAPI:
         allow_origins=settings.cors_origin_list(),
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Accept", "Content-Type", "X-CSRF-Token", "Idempotency-Key"],
+        allow_headers=["Accept", "Content-Type", "X-CSRF-Token", "Idempotency-Key", "X-Request-ID"],
+        expose_headers=["X-Request-ID"],
     )
+
+    @app.middleware("http")
+    async def request_id_middleware(
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        incoming = request.headers.get("X-Request-ID", "").strip()
+        request_id = incoming[:128] if incoming else uuid.uuid4().hex
+        request.state.request_id = request_id
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = request_id
+        return response
+
     register_exception_handlers(app)
     app.include_router(auth_router)
     app.include_router(capability_router)
@@ -59,6 +77,25 @@ def create_app() -> FastAPI:
     @app.get("/health", tags=["system"])
     async def healthcheck() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/health/live", tags=["system"])
+    async def healthcheck_live() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get("/health/ready", tags=["system"], response_model=None)
+    async def healthcheck_ready(
+        session: AsyncSession = Depends(get_db_session),
+    ) -> dict[str, object] | JSONResponse:
+        try:
+            await session.execute(text("SELECT 1"))
+        except Exception:
+            with suppress(Exception):
+                await session.rollback()
+            return JSONResponse(
+                status_code=503,
+                content={"status": "degraded", "checks": {"database": "error"}},
+            )
+        return {"status": "ok", "checks": {"database": "ok"}}
 
     return app
 
