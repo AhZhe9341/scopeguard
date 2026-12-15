@@ -17,7 +17,7 @@ approval_workflow
 
 Shared primitives under `backend/app/core/`:
 - **Auth & Security**: Argon2id password hashing, opaque cookie sessions, CSRF protection (`X-CSRF-Token`), and login rate limiting.
-- **Reliability & Audit**: `Idempotency-Key` replay/conflict handling, immutable audit logs, and an outbox worker (`python -m app.worker`).
+- **Reliability & Audit**: `Idempotency-Key` replay/conflict handling, immutable audit logs, `X-Request-ID` tracing headers, layered `/health/live` & `/health/ready` probes, and an outbox worker (`python -m app.worker`).
 - **Object Storage**: Async AWS SigV4 `S3ObjectStore` (MinIO / AWS S3 compatible) with in-memory fallback (`OBJECT_STORE_BACKEND=memory|s3`).
 
 Frontend governance workbench under `frontend/`:
@@ -25,6 +25,16 @@ Frontend governance workbench under `frontend/`:
 - **Workflow Helpers & UI (`src/lib/governance-workflow.ts`, `src/app/page.tsx`)**: Role-based approval guard, scope risk summary, currency formatting, capability category filtering, document payload normalization, `zh-CN` / `en-US` localization, and password visibility toggle on sign-in.
 
 ## Local Development
+
+### Quick Launch & Verification (Windows PowerShell)
+
+```powershell
+# Launch backend (SQLite .local_dev.db on :8000) and frontend (:3000) in separate windows
+.\scripts\dev.ps1
+
+# Run full backend + frontend CI quality gates locally
+.\scripts\verify.ps1
+```
 
 ### Backend
 
