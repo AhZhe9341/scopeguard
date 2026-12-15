@@ -1,6 +1,6 @@
 # ScopeGuard V1
 
-B2B pre-sales governance platform built with **FastAPI**, **SQLAlchemy 2.0 (async)**, **Alembic**, **Pydantic v2**, **PostgreSQL**, and **S3/MinIO-compatible object storage**, paired with a **Next.js + TypeScript + Vitest** governance workbench.
+B2B pre-sales governance platform built with **FastAPI**, **SQLAlchemy 2.0 (async)**, **Alembic**, **Pydantic v2**, **PostgreSQL** (with **SQLite** supported for quick local development), and **S3/MinIO-compatible object storage**, paired with a **Next.js + TypeScript + Vitest** governance workbench.
 
 ## Architecture & Module DAG
 
@@ -21,8 +21,8 @@ Shared primitives under `backend/app/core/`:
 - **Object Storage**: Async AWS SigV4 `S3ObjectStore` (MinIO / AWS S3 compatible) with in-memory fallback (`OBJECT_STORE_BACKEND=memory|s3`).
 
 Frontend governance workbench under `frontend/`:
-- **Typed API Client (`src/lib/governance-api.ts`)**: Covers authentication, capability catalog, RFP document upload/list/download, scope evaluation, quote guardrail calculation, and approval queue decisions.
-- **Workflow Helpers & UI (`src/lib/governance-workflow.ts`, `src/app/page.tsx`)**: Role-based approval guard, scope risk summary, currency formatting, capability category filtering, and document payload normalization.
+- **Typed API Client (`src/lib/governance-api.ts`)**: Covers authentication, capability catalog, RFP document upload/list/download/remove (`DELETE /api/documents/{document_id}`), scope evaluation, quote guardrail calculation, and approval queue decisions.
+- **Workflow Helpers & UI (`src/lib/governance-workflow.ts`, `src/app/page.tsx`)**: Role-based approval guard, scope risk summary, currency formatting, capability category filtering, document payload normalization, `zh-CN` / `en-US` localization, and password visibility toggle on sign-in.
 
 ## Local Development
 
@@ -49,6 +49,8 @@ SEED_ADMIN_PASSWORD="ChangeMeStrongPass#2026" \
 uv run python -m app.seed
 ```
 
+> **Quick local SQLite fallback:** If you run locally against a SQLite database file (such as `.local_dev.db`) without PostgreSQL, set `DATABASE_URL=sqlite+aiosqlite:///./.local_dev.db` before starting `uvicorn`.
+
 #### 2. Run API Server & Outbox Worker
 
 ```bash
@@ -69,6 +71,8 @@ pnpm typecheck
 pnpm lint
 pnpm build
 ```
+
+> **Local API proxy:** `frontend/next.config.ts` rewrites `/api/:path*` to `API_PROXY_TARGET` (defaulting to `[http://127.0.0.1:8000](http://127.0.0.1:8000)`) so browser sessions and API calls stay same-origin during local development.
 
 ### Docker Compose (Full Stack)
 
